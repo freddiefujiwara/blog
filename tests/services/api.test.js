@@ -430,6 +430,45 @@ describe('api service', () => {
       expect(localStorage.getItem('blog:session:v1:staging')).toBeNull();
     });
 
+    it('falls back to the valid site share once after an expired session', async () => {
+      localStorage.setItem('blog:session:v1:staging', 'expired');
+      localStorage.setItem('blog:share:v1:staging', 'site-link');
+      const article = { id: '1', title: 'Test', markdown: 'Content' };
+      fetch
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ error: 'unauthorized' }) })
+        .mockResolvedValueOnce({ ok: true, json: async () => article });
+
+      await expect(fetchArticle('1')).resolves.toEqual(article);
+      expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+        `${LIST_ENDPOINT}?id=1&session_token=expired`,
+        `${LIST_ENDPOINT}?id=1&share_token=site-link`
+      ]);
+      expect(localStorage.getItem('blog:session:v1:staging')).toBeNull();
+      expect(localStorage.getItem('blog:share:v1:staging')).toBe('site-link');
+    });
+
+    it('clears an invalid site share after the fallback and does not retry auth again', async () => {
+      localStorage.setItem('blog:session:v1:staging', 'expired');
+      localStorage.setItem('blog:share:v1:staging', 'revoked');
+      fetch.mockResolvedValue({ ok: true, json: async () => ({ error: 'unauthorized' }) });
+
+      await expect(fetchArticle('1')).rejects.toBeInstanceOf(AuthRequiredError);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(localStorage.getItem('blog:session:v1:staging')).toBeNull();
+      expect(localStorage.getItem('blog:share:v1:staging')).toBeNull();
+    });
+
+    it('does not erase a replacement share when an older read fails late', async () => {
+      localStorage.setItem('blog:share:v1:staging', 'older-link');
+      fetch.mockImplementation(async () => {
+        localStorage.setItem('blog:share:v1:staging', 'newer-link');
+        return { ok: true, json: async () => ({ error: 'unauthorized' }) };
+      });
+
+      await expect(fetchArticle('1')).rejects.toBeInstanceOf(AuthRequiredError);
+      expect(localStorage.getItem('blog:share:v1:staging')).toBe('newer-link');
+    });
+
     it('sends the stored share token when there is no session, and clears it on unauthorized', async () => {
       localStorage.setItem('blog:share:v1:staging', 'share1');
       fetch.mockResolvedValueOnce({

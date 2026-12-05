@@ -1,6 +1,9 @@
 import { LIST_ENDPOINT, RSS_ENDPOINT } from '../constants';
 import { isStagingBuild } from '../staging-banner';
-import { AuthRequiredError, clearSessionToken, clearShareToken, withSessionToken } from './auth';
+import {
+  AuthRequiredError, clearSessionToken, clearShareToken,
+  getSessionToken, getShareToken, withSessionToken, withShareToken,
+} from './auth';
 import { t } from './i18n';
 
 // The GAS web app sometimes drops a request before the code runs
@@ -36,10 +39,7 @@ const fetchOnce = async (url) => {
 // responses are retried; anything else is returned as-is because
 // retrying it cannot help. The final attempt's outcome is what
 // the caller sees (a response to check, or the error thrown).
-export const apiFetch = async (url) => {
-  // Staging builds carry their sign-in session on blog-gas calls;
-  // everywhere else this returns the URL unchanged.
-  const authedUrl = withSessionToken(url);
+const fetchWithRetries = async (authedUrl) => {
   let lastError = null;
   for (let attempt = 0; attempt < API_MAX_ATTEMPTS; attempt += 1) {
     try {
@@ -62,6 +62,9 @@ export const apiFetch = async (url) => {
   throw lastError;
 };
 
+// Attach credentials only to requests to the staging blog endpoint.
+export const apiFetch = (url) => fetchWithRetries(withSessionToken(url));
+
 export const fetchRSS = async () => {
   const response = await apiFetch(RSS_ENDPOINT);
   if (!response.ok) {
@@ -70,23 +73,33 @@ export const fetchRSS = async () => {
   return await response.text();
 };
 
-// Fetches a JSON response, turning a non-OK status into an error
-// with the caller's message. The staging backend answers a missing
-// or expired session with an "unauthorized" payload (GAS cannot
-// send a real 401); that clears the stored session and surfaces as
-// an AuthRequiredError so the sign-in gate can take over.
+const readJson = async (url, failureMessage) => {
+  const response = await fetchWithRetries(url);
+  if (!response.ok) throw new Error(failureMessage);
+  return response.json();
+};
+
+// GAS reports unauthorized as JSON. A stale owner session must not mask
+// a valid site share, so retry the read with that credential once, without
+// touching the one-article share flow or granting any owner capability.
 const fetchJson = async (url, failureMessage) => {
-  const response = await apiFetch(url);
-  if (!response.ok) {
-    throw new Error(failureMessage);
+  const staging = isStagingBuild();
+  const session = staging ? getSessionToken() : '';
+  let share = staging && !session ? getShareToken() : '';
+  let data = await readJson(withSessionToken(url), failureMessage);
+  if (data?.error !== 'unauthorized') return data;
+
+  if (session) {
+    // A late response must not erase a newer sign-in from another tab.
+    if (getSessionToken() === session) clearSessionToken();
+    share = getShareToken();
+    if (share) {
+      data = await readJson(withShareToken(url, share), failureMessage);
+      if (data?.error !== 'unauthorized') return data;
+    }
   }
-  const data = await response.json();
-  if (data && data.error === 'unauthorized') {
-    clearSessionToken();
-    clearShareToken();
-    throw new AuthRequiredError();
-  }
-  return data;
+  if (share && getShareToken() === share) clearShareToken();
+  throw new AuthRequiredError();
 };
 
 // The translated variants of the API take a lang parameter
