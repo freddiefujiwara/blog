@@ -12,7 +12,6 @@ router.afterEach((to) => {
 });
 
 initLang();
-createApp(App).use(router).mount('#app');
 if (isStagingBuild()) {
   const banner = showStagingBanner();
   // The banner sits in the page flow at the very top, where the
@@ -22,13 +21,18 @@ if (isStagingBuild()) {
   // (the banner wraps to more lines on narrow screens, so the
   // height is re-measured on resize and once everything loaded).
   banner.classList.add('staging-banner');
+  const articleShareSlot = document.createElement('span');
+  articleShareSlot.id = 'article-share-slot';
+  banner.appendChild(articleShareSlot);
   const root = document.documentElement;
   root.classList.add('has-staging-banner');
   const syncBannerHeight = () => {
     root.style.setProperty('--staging-banner-height', `${banner.offsetHeight}px`);
   };
   syncBannerHeight();
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(syncBannerHeight).observe(banner);
   window.addEventListener('resize', syncBannerHeight);
   window.addEventListener('load', syncBannerHeight);
 }
+createApp(App).use(router).mount('#app');
 initWebVitals();

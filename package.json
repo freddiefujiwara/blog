@@ -8,7 +8,7 @@
     "build": "vite build && cp 404.html dist/",
     "preview": "vite preview",
     "test": "vitest run",
-    "build:staging": "vite build --base /blog/staging/ --outDir dist-staging && cp 404.html dist-staging/",
+    "build:staging": "vite build --mode staging --base /blog/staging/ --outDir dist-staging && cp 404.html dist-staging/",
     "test:staging": "playwright test e2e/staging.check.js"
   },
   "dependencies": {

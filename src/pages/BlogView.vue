@@ -1,5 +1,8 @@
 <template>
   <div>
+    <Teleport v-if="articleShareVisible" to="#article-share-slot">
+      <ArticleShareButton :key="currentId" :article-id="currentId" :article-title="article.title" />
+    </Teleport>
     <StatusMessage v-if="!article && !errorMessage" :message="t('loading')" />
     <NavigationLinks
       v-if="article"
@@ -36,6 +39,9 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue';
+import { useRoute } from 'vue-router';
+import ArticleShareButton from '../components/ArticleShareButton.vue';
+import { canIssueShareLink } from '../services/auth';
 import { useBlog } from '../composables/useBlog';
 import { useRSS } from '../composables/useRSS';
 import NavigationLinks from '../components/NavigationLinks.vue';
@@ -48,6 +54,12 @@ import { buildArticleUrl } from '../share';
 import { contentLang, routeLang, t } from '../services/i18n';
 
 const { article, articleHtml, articleIds, currentId, errorMessage, prevLink, nextLink, prevTitle, nextTitle } = useBlog();
+
+const route = useRoute();
+const articleShareVisible = computed(() => Boolean(
+  article.value && currentId.value && article.value.id === currentId.value &&
+  route.name === 'post' && !route.params.lang && canIssueShareLink()
+));
 
 const toc = computed(() => extractTocFromHtml(articleHtml.value));
 
