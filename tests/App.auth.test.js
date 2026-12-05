@@ -136,6 +136,27 @@ describe('App staging share-link issuer', () => {
     expect(wrapper.find('.share-admin-expires').text()).toContain(t('shareLinkExpires'));
   });
 
+  it('keeps the blog open in read-only mode after falling back to the site share', async () => {
+    localStorage.setItem('blog:share:v1:staging', 'site-link');
+    const originalFetch = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation(async (url) => {
+      if (url.includes('session_token=sess1') && !url.includes('?o=rss')) {
+        return { ok: true, json: async () => ({ error: 'unauthorized' }) };
+      }
+      return originalFetch(url);
+    });
+
+    const wrapper = mount(App, { global: { plugins: [router] } });
+    await flushPromises();
+
+    expect(wrapper.find('.layout').exists()).toBe(true);
+    expect(wrapper.find('.login-gate').exists()).toBe(false);
+    expect(wrapper.find('.share-admin').exists()).toBe(false);
+    expect(renderGoogleSignInButton).not.toHaveBeenCalled();
+    expect(fetch.mock.calls.some(([url]) => url.includes('o=titles&share_token=site-link'))).toBe(true);
+    wrapper.unmount();
+  });
+
   it('hides the issuer when there is no session', async () => {
     localStorage.removeItem('blog:session:v1:staging');
     const wrapper = mount(App, { global: { plugins: [router] } });

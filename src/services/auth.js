@@ -96,25 +96,28 @@ export const captureShareTokenFromUrl = () => {
   }
 };
 
+const isStagingBlogUrl = (url) =>
+  isStagingBuild() && typeof url === 'string' &&
+  (url === LIST_ENDPOINT || url.startsWith(LIST_ENDPOINT + '?'));
+
+const appendCredential = (url, key, token) =>
+  `${url}${url.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(token)}`;
+
+// Explicitly use the read-only staging link after a session is rejected.
+export const withShareToken = (url, token) =>
+  isStagingBlogUrl(url) && token ? appendCredential(url, 'share_token', token) : url;
+
 // Attaches the stored credential to blog-gas URLs: the session
 // token when signed in, otherwise the share token from a magic
 // link. Every other URL (the music endpoints, the top site's
 // JSON) passes through untouched, as does everything in
 // production builds.
 export const withSessionToken = (url) => {
-  if (!isStagingBuild() || typeof url !== 'string' || !url.startsWith(LIST_ENDPOINT)) {
-    return url;
-  }
-  const separator = url.includes('?') ? '&' : '?';
+  if (!isStagingBlogUrl(url)) return url;
   const token = getSessionToken();
-  if (token) {
-    return `${url}${separator}session_token=${encodeURIComponent(token)}`;
-  }
-  const share = getShareToken();
-  if (share) {
-    return `${url}${separator}share_token=${encodeURIComponent(share)}`;
-  }
-  return url;
+  return token
+    ? appendCredential(url, 'session_token', token)
+    : withShareToken(url, getShareToken());
 };
 
 // The share-link issuer is offered only where a magic link can

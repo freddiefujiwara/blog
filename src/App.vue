@@ -328,6 +328,8 @@ const loadTitles = async () => {
     if (!searchableArticles.value.length) {
       searchState.value = 'failed';
     }
+  } finally {
+    shareAdminVisible.value = canIssueShareLink();
   }
 };
 

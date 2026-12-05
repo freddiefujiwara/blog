@@ -62,3 +62,40 @@ test("an article share is a standalone, read-only page and rechecks on reload", 
     body: { action: "read_article_share", token },
   })));
 });
+
+test("a valid site magic link survives an expired owner session", async ({ page }) => {
+  const share = "fixture-site-share";
+  let rejectedOwnerRead = false;
+  let acceptedGuestRead = false;
+  await page.addInitScript(() => {
+    localStorage.setItem("blog:session:v1:staging", "expired-fixture-session");
+  });
+  await page.route("https://accounts.google.com/**", (route) => route.abort());
+  await page.route(`${execUrl(GAS.blog.staging)}**`, async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const headers = { "access-control-allow-origin": "*" };
+    if (params.get("o") === "rss") {
+      await route.fulfill({ headers, body: "<rss><channel></channel></rss>" });
+    } else if (params.get("session_token") === "expired-fixture-session") {
+      rejectedOwnerRead = true;
+      await route.fulfill({ headers, json: { error: "unauthorized" } });
+    } else if (params.get("share_token") === share) {
+      acceptedGuestRead = true;
+      const id = "fixture-article";
+      await route.fulfill({ headers, json: params.has("id")
+        ? { id, title: "Guest-visible draft", markdown: "Fixture body" }
+        : { ids: [id], titles: { [id]: "Guest-visible draft" }, article_cache: [], tags: {} }
+      });
+    } else {
+      await route.fulfill({ headers, json: { error: "unauthorized" } });
+    }
+  });
+
+  await page.goto(`/blog/staging/#share=${share}`);
+  await expect(page.locator(".layout")).toBeVisible();
+  await expect.poll(() => acceptedGuestRead).toBe(true);
+  expect(rejectedOwnerRead).toBe(true);
+  await expect(page.locator(".login-gate")).toHaveCount(0);
+  await expect(page.locator(".share-admin")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "この記事だけ共有" })).toHaveCount(0);
+});
