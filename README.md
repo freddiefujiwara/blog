@@ -201,3 +201,18 @@ Here is a simple explanation of the files inside the `src` folder:
 - `npm run build`: Prepares the website for the internet.
 - `npm run preview`: Lets you check the final build on your computer.
 - `npm test`: Runs the automated tests to make sure everything works.
+
+### Share one staging draft
+
+In a Japanese article detail on staging, a signed-in owner can select
+`この記事だけ共有` in the staging banner. Create and copy the
+seven-day link, or stop sharing from the same dialog. The secure preview
+shows the version at issue time; creating a replacement link invalidates the
+previous one. It does not share the original Google Doc or issue a staging
+site session. For safety, the standalone reader preserves the article's
+table of contents and inline images but removes links to other pages and
+external media.
+
+The companion staging `blog-gas` must have
+`ARTICLE_SHARE_ENABLED=1`. The production build does not include the
+standalone share entry point.
