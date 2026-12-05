@@ -91,15 +91,16 @@
           <p class="share-admin-title">{{ t('shareLinkTitle') }}</p>
           <p class="share-admin-note">{{ t('shareLinkNote') }}</p>
           <button type="button" class="share-admin-button" :disabled="shareIssuing" @click="issueShare">
-            {{ t('shareLinkIssue') }}
+            {{ t(shareUrl ? 'shareLinkReissue' : 'shareLinkIssue') }}
           </button>
           <div v-if="shareUrl" class="share-admin-result">
-            <input class="share-admin-url" type="text" readonly :value="shareUrl" @focus="$event.target.select()" />
+            <input ref="shareCopyInput" class="share-admin-url" type="text" readonly :value="shareUrl" @focus="$event.target.select()" />
             <button type="button" class="share-admin-button" @click="copyShareUrl">
               {{ shareCopied ? t('shareLinkCopied') : t('shareLinkCopy') }}
             </button>
             <p class="share-admin-expires">{{ t('shareLinkExpires') }}: {{ shareExpiresText }}</p>
           </div>
+          <p v-if="shareCopyFailed" class="login-error" role="status">{{ t('shareLinkCopyFailed') }}</p>
           <p v-if="shareError" class="login-error">{{ shareError }}</p>
         </div>
         <div class="foot-lang">
@@ -251,6 +252,8 @@ watch(showLogin, (visible) => {
 // working the moment a new one is minted.
 const shareAdminVisible = ref(false);
 const shareUrl = ref('');
+const shareCopyInput = ref(null);
+const shareCopyFailed = ref(false);
 const shareExpiresText = ref('');
 const shareError = ref('');
 const shareCopied = ref(false);
@@ -262,6 +265,7 @@ const issueShare = async () => {
   shareCopied.value = false;
   try {
     const { url, expiresAt } = await issueShareLink();
+    shareCopyFailed.value = false;
     shareUrl.value = url;
     shareExpiresText.value = new Date(expiresAt).toLocaleDateString(
       currentLang.value === 'zh' ? 'zh-CN' : currentLang.value,
@@ -275,12 +279,20 @@ const issueShare = async () => {
 };
 
 const copyShareUrl = async () => {
+  const url = shareUrl.value;
+  if (!url) return;
+  let copied = false;
   try {
-    await navigator.clipboard.writeText(shareUrl.value);
-    shareCopied.value = true;
+    await navigator.clipboard.writeText(url);
+    copied = true;
   } catch {
-    // The URL stays visible in the input for a manual copy.
+    shareCopyInput.value?.focus();
+    shareCopyInput.value?.select();
+    try { copied = !!shareCopyInput.value && document.execCommand('copy') === true; } catch { /* manual copy */ }
   }
+  if (shareUrl.value !== url) return;
+  shareCopied.value = copied;
+  shareCopyFailed.value = !copied;
 };
 
 const loadTitles = async () => {
@@ -341,3 +353,8 @@ watch(routeLang, () => {
   loadTitles();
 });
 </script>
+
+<style scoped>
+.share-admin-button { border-color: var(--border); background: var(--surface, transparent); color: var(--text); }
+.share-admin-button:hover { border-color: var(--primary); }
+</style>
