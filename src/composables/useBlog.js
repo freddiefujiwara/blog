@@ -107,7 +107,9 @@ export function useBlog() {
   // Makes a fetched article the displayed one and remembers it in
   // the session cache.
   const adoptArticle = (lang, id, data) => {
-    articleCache.value[cacheKey(lang, id)] = data;
+    // A later visit should retry an incomplete translation, not pin
+    // a pending notice or an older version for the whole session.
+    if (!data?.translationStatus) articleCache.value[cacheKey(lang, id)] = data;
     article.value = data;
     currentId.value = id;
     displayedLang = lang;
@@ -193,7 +195,7 @@ export function useBlog() {
       data.article_cache.forEach((item) => {
         // Skip unusable entries (null, id-less): one malformed
         // entry must not fail the whole list.
-        if (item?.id) {
+        if (item?.id && !item.translationStatus) {
           articleCache.value[cacheKey(lang, item.id)] = item;
         }
       });
@@ -287,7 +289,7 @@ export function useBlog() {
       if (id && !articleCache.value[key]) {
         fetchArticleForLang(id, lang)
           .then((data) => {
-            articleCache.value[key] = data;
+            if (!data?.translationStatus) articleCache.value[key] = data;
           })
           .catch(() => {
             // Ignore prefetch errors
