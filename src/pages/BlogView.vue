@@ -12,8 +12,12 @@
       :next-title="nextTitle"
       :top="true"
     />
-    <ArticleContent :article="article" :article-html="articleHtml" :toc="toc" />
-    <ShareLinks v-if="article" :title="article.title" :url="articleUrl" />
+    <p v-if="translationNotice" class="status article-translation-status" role="status">
+      {{ t(translationNotice) }}
+      <router-link :to="`/${currentId}`" @click="setLang('ja')">{{ t('readJapaneseOriginal') }}</router-link>
+    </p>
+    <ArticleContent v-if="!translationPending" :article="article" :article-html="articleHtml" :toc="toc" />
+    <ShareLinks v-if="article && !translationPending" :title="article.title" :url="articleUrl" />
     <StatusMessage :message="errorMessage" />
     <NavigationLinks
       v-if="article"
@@ -51,7 +55,7 @@ import StatusMessage from '../components/StatusMessage.vue';
 import { RSS_ENDPOINT } from '../constants';
 import { extractTocFromHtml } from '../services/markdown';
 import { buildArticleUrl } from '../share';
-import { contentLang, routeLang, t } from '../services/i18n';
+import { contentLang, routeLang, setLang, t } from '../services/i18n';
 
 const { article, articleHtml, articleIds, currentId, errorMessage, prevLink, nextLink, prevTitle, nextTitle } = useBlog();
 
@@ -61,6 +65,14 @@ const articleShareVisible = computed(() => Boolean(
   route.name === 'post' && !route.params.lang && canIssueShareLink()
 ));
 
+const translationStatus = computed(() => (
+  routeLang.value ? article.value?.translationStatus : undefined
+));
+const translationPending = computed(() => translationStatus.value === 'pending');
+const translationNotice = computed(() => {
+  if (translationPending.value) return 'translationPending';
+  return translationStatus.value === 'stale' ? 'translationStale' : '';
+});
 const toc = computed(() => extractTocFromHtml(articleHtml.value));
 
 // Share links point at the article's URL in the language it is
