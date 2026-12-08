@@ -7,7 +7,16 @@
       <div class="skeleton-bar skeleton-title"></div>
       <div class="skeleton-bar"></div>
       <div class="skeleton-bar"></div>
+      <div class="skeleton-bar"></div>
       <div class="skeleton-bar skeleton-short"></div>
+      <div class="skeleton-bar skeleton-heading"></div>
+      <div class="skeleton-bar"></div>
+      <div class="skeleton-bar"></div>
+      <div class="skeleton-bar"></div>
+      <div class="skeleton-bar skeleton-short"></div>
+      <div class="skeleton-bar skeleton-heading"></div>
+      <div class="skeleton-bar"></div>
+      <div class="skeleton-bar"></div>
       <div class="skeleton-bar"></div>
       <div class="skeleton-bar skeleton-short"></div>
     </div>
