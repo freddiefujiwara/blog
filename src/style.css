@@ -923,6 +923,12 @@ article th {
   width: 55%;
 }
 
+.skeleton-heading {
+  height: 1.4em;
+  width: 45%;
+  margin-top: 16px;
+}
+
 @keyframes skeleton-pulse {
   from {
     opacity: 0.45;
