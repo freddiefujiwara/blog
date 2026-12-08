@@ -3,7 +3,7 @@
     <Teleport v-if="articleShareVisible" to="#article-share-slot">
       <ArticleShareButton :key="currentId" :article-id="currentId" :article-title="article.title" />
     </Teleport>
-    <StatusMessage v-if="!article && !errorMessage" :message="t('loading')" />
+    <StatusMessage v-if="!article && !errorMessage" :message="t('loading')" loading />
     <NavigationLinks
       v-if="article"
       :prev-link="prevLink"
