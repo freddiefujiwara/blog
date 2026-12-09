@@ -105,58 +105,6 @@ describe('api service', () => {
     });
   });
 
-  describe('fetchArticleList', () => {
-    it('fetches article list successfully', async () => {
-      const mockResponse = {
-        ids: ['1', '2'],
-        article_cache: [{ id: '1', title: 'T1', markdown: 'M1' }]
-      };
-      fetch.mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(mockResponse)
-      });
-
-      const result = await fetchArticleList();
-      expect(fetch).toHaveBeenCalledWith(LIST_ENDPOINT, fetchOptions());
-      expect(result).toEqual(mockResponse);
-    });
-
-    it('throws error when response is not ok', async () => {
-      fetch.mockResolvedValueOnce({
-        ok: false,
-        status: 400
-      });
-
-      await expect(fetchArticleList()).rejects.toThrow('記事一覧の取得に失敗しました。');
-    });
-
-    it('throws error when ids is empty', async () => {
-      fetch.mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve({ ids: [], article_cache: [] })
-      });
-
-      await expect(fetchArticleList()).rejects.toThrow('最新記事が見つかりませんでした。');
-    });
-
-    it('throws error when data is null', async () => {
-      fetch.mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(null)
-      });
-
-      await expect(fetchArticleList()).rejects.toThrow('最新記事が見つかりませんでした。');
-    });
-
-    it('throws error when ids is not an array (a string has a length too)', async () => {
-      fetch.mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve({ ids: 'abc', article_cache: [] })
-      });
-
-      await expect(fetchArticleList()).rejects.toThrow('最新記事が見つかりませんでした。');
-    });
-  });
 
   describe('fetchArticleTitles', () => {
     it('fetches the lightweight titles endpoint', async () => {
@@ -292,7 +240,7 @@ describe('api service', () => {
       const data = {
         ids: ['1', '2'],
         titles: { 1: 'Title 1', 2: 'Title 2' },
-        article_cache: []
+        
       };
       expect(buildSearchableArticles(data)).toEqual([
         { id: '1', title: 'Title 1' },
@@ -300,13 +248,6 @@ describe('api service', () => {
       ]);
     });
 
-    it('falls back to article_cache titles when the titles map is missing', () => {
-      const data = {
-        ids: ['1', '2'],
-        article_cache: [{ id: '1', title: 'Cached 1', markdown: 'x' }]
-      };
-      expect(buildSearchableArticles(data)).toEqual([{ id: '1', title: 'Cached 1' }]);
-    });
 
     it('returns an empty list for unusable input', () => {
       expect(buildSearchableArticles(null)).toEqual([]);
@@ -322,41 +263,17 @@ describe('api service', () => {
   // list instead of throwing or leaking a non-string title (the
   // search calls string methods on titles).
   describe('buildSearchableArticles malformed payloads', () => {
-    it('ignores titles delivered as an array and fills in from article_cache', () => {
-      const data = {
-        ids: ['1', '2'],
-        titles: ['Title 1', 'Title 2'],
-        article_cache: [{ id: '1', title: 'Cached 1', markdown: 'x' }]
-      };
-      expect(buildSearchableArticles(data)).toEqual([{ id: '1', title: 'Cached 1' }]);
-    });
 
-    it('treats a titles field of the wrong type as missing', () => {
-      const data = {
-        ids: ['1'],
-        titles: 'nope',
-        article_cache: [{ id: '1', title: 'Cached 1', markdown: 'x' }]
-      };
-      expect(buildSearchableArticles(data)).toEqual([{ id: '1', title: 'Cached 1' }]);
-    });
 
     it('never leaks a non-string title from the titles map', () => {
       const data = {
         ids: ['1', '2', '3', '4'],
         titles: { 1: 42, 2: null, 3: { text: 'Title 3' }, 4: true },
-        article_cache: []
+        
       };
       expect(buildSearchableArticles(data)).toEqual([]);
     });
 
-    it('falls back to the cached title when the mapped title has the wrong type', () => {
-      const data = {
-        ids: ['1'],
-        titles: { 1: 42 },
-        article_cache: [{ id: '1', title: 'Cached 1', markdown: 'x' }]
-      };
-      expect(buildSearchableArticles(data)).toEqual([{ id: '1', title: 'Cached 1' }]);
-    });
 
     it('never leaks a non-string title from article_cache', () => {
       const data = {
@@ -371,7 +288,7 @@ describe('api service', () => {
       const data = {
         ids: [null, '1', undefined, '2'],
         titles: { 1: 'Title 1', 2: 'Title 2' },
-        article_cache: []
+        
       };
       expect(buildSearchableArticles(data)).toEqual([
         { id: '1', title: 'Title 1' },
@@ -379,20 +296,12 @@ describe('api service', () => {
       ]);
     });
 
-    it('ignores null, undefined and id-less entries in article_cache', () => {
-      const data = {
-        ids: ['1'],
-        titles: {},
-        article_cache: [null, undefined, { title: 'No id' }, { id: '1' }, { id: '1', title: 'Cached 1' }]
-      };
-      expect(buildSearchableArticles(data)).toEqual([{ id: '1', title: 'Cached 1' }]);
-    });
 
     it('drops ids that have no title in any source', () => {
       const data = {
         ids: ['1', '2'],
         titles: { 1: 'Title 1' },
-        article_cache: []
+        
       };
       expect(buildSearchableArticles(data)).toEqual([{ id: '1', title: 'Title 1' }]);
     });

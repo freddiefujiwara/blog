@@ -63,7 +63,6 @@ export const loadCachedList = (lang) => {
       // Lists saved before tags existed have no tags key at all; keep
       // it absent (rather than an empty map) so their shape is unchanged.
       ...(isTitlesMap(data.tags) ? { tags: sanitizeTagsMap(data.tags) } : {}),
-      article_cache: Array.isArray(data.article_cache) ? data.article_cache : []
     };
   } catch {
     return null;
@@ -84,8 +83,7 @@ export const saveCachedList = (data, lang) => {
         ids: data.ids,
         titles: isTitlesMap(data.titles) ? data.titles : {},
         ...(isTitlesMap(data.tags) ? { tags: sanitizeTagsMap(data.tags) } : {}),
-        article_cache: Array.isArray(data.article_cache) ? data.article_cache : []
-      })
+        })
     );
   } catch {
     // Ignore storage errors.
