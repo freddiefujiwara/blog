@@ -624,6 +624,21 @@ article li {
   margin-bottom: 0.4rem;
 }
 
+/* Long unbroken runs (percent-encoded URL tails, long tokens) must wrap
+   instead of widening the page on phones. Link cards keep their own
+   overflow-wrap rule. */
+article p,
+article li,
+article blockquote,
+article td,
+article th,
+article h1,
+article h2,
+article h3,
+article h4 {
+  overflow-wrap: anywhere;
+}
+
 article .table-wrap {
   overflow-x: auto;
   margin-bottom: 1.5rem;
