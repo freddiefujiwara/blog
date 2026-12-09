@@ -217,3 +217,17 @@ describe('staging banner accommodation', () => {
     expect(block).toMatch(/top:\s*var\(--staging-banner-height/);
   });
 });
+
+describe('article text wrapping (long unbroken text overflow regression)', () => {
+  // A bare URL followed by percent-encoded text without spaces made the
+  // paragraph wider than the viewport, so iPhone could scroll sideways.
+  it.each(['article p', 'article li', 'article blockquote', 'article td'])(
+    'lets long unbroken text wrap inside %s',
+    (selector) => {
+      const group = css.match(/(?:^|\n)((?:article [a-z0-9]+,\s*)+article [a-z0-9]+)\s*\{([^}]*)\}/g) || [];
+      const rule = group.find((g) => g.includes(`${selector},`) || g.includes(`${selector} {`));
+      expect(rule).toBeTruthy();
+      expect(rule).toMatch(/overflow-wrap:\s*anywhere/);
+    },
+  );
+});
