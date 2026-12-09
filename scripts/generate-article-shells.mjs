@@ -79,6 +79,16 @@ export const SHELL_LANGUAGES = [
 // feed limit (50) to keep headroom as the article count grows.
 export const MAX_ARTICLES = 100;
 
+// Bodies larger than this are not embedded in the shell (the
+// belongings list is ~170KB); those articles keep loading via
+// the API exactly as before.
+export const EMBED_MAX_MARKDOWN_CHARS = 60000;
+
+export const embeddedArticleFor = (id, lang, title, markdown, tags) =>
+typeof markdown === 'string' && markdown.length <= EMBED_MAX_MARKDOWN_CHARS
+? { id, lang, title, markdown, tags: Array.isArray(tags) ? tags : [] }
+: undefined;
+
 export const decodeEntities = (s) =>
 s
 .replace(/&lt;/g, '<')
@@ -128,7 +138,7 @@ return html.replace(re, `$1${escapeAttr(value)}$2`);
 
 export const buildShellHtml = (
 template,
-{ title, description, url, imageUrl, lang, canonicalUrl, alternates}
+{ title, description, url, imageUrl, lang, canonicalUrl, alternates, embeddedArticle}
 ) => {
 let html = template;
 const titleTag = /<title>[\s\S]*?<\/title>/;
@@ -153,6 +163,15 @@ for (const alt of alternates?? []) {
 headLinks.push(
 `<link rel="alternate" hreflang="${alt.hreflang}" href="${escapeAttr(alt.href)}" />`
 );
+}
+if (embeddedArticle) {
+// The article body rides in the shell so the SPA can render it
+// immediately instead of waiting on the GAS API (2-15s). The
+// front end revalidates in the background and swaps in a newer
+// version when one exists. Escape '<' so a '</script>' inside
+// the markdown cannot break out of the JSON block.
+const json = JSON.stringify(embeddedArticle).replace(/</g, '\\u003c');
+headLinks.push(`<script type="application/json" id="embedded-article">${json}</script>`);
 }
 if (headLinks.length > 0) {
 if (!html.includes('</head>')) throw new Error('template is missing </head>');
@@ -203,14 +222,14 @@ const sep = apiUrl.includes('?')? '&': '?';
 const items = await mapWithConcurrency(ids.slice(0, MAX_ARTICLES), 4, async (id) => {
 const cached = cache.get(id);
 if (cached && cached.title && cached.markdown) {
-return { id, title: cached.title, markdown: cached.markdown};
+return { id, title: cached.title, markdown: cached.markdown, tags: cached.tags};
 }
 try {
 const r = await fetchImpl(`${apiUrl}${sep}id=${encodeURIComponent(id)}`);
 if (!r.ok) return null;
 const art = await r.json();
 if (!art ||!art.title ||!art.markdown) return null;
-return { id, title: art.title, markdown: art.markdown};
+return { id, title: art.title, markdown: art.markdown, tags: art.tags};
 } catch {
 return null;
 }
@@ -269,7 +288,22 @@ const res = await fetchImpl(
 if (!res.ok) return null;
 const art = await res.json();
 if (!art ||!art.title ||!art.markdown) return null;
-return { title: art.title, markdown: art.markdown};
+return { title: art.title, markdown: art.markdown, tags: art.tags};
+} catch {
+return null;
+}
+};
+
+// The titles payload as a static file next to the shells, so the
+// first list load is same-origin instead of a GAS round trip.
+// The front end still refreshes from the API in the background.
+export const fetchTitlesPayload = async (apiUrl, lang, fetchImpl = fetch) => {
+const sep = apiUrl.includes('?') ? '&' : '?';
+try {
+const res = await fetchImpl(`${apiUrl}${sep}o=titles${lang ? `&lang=${lang}` : ''}`);
+if (!res.ok) return null;
+const data = await res.json();
+return Array.isArray(data?.ids) && data.ids.length ? data : null;
 } catch {
 return null;
 }
@@ -299,6 +333,12 @@ return { count: 0, fallbacks: 0};
 }
 
 const template = await readFile(join(distDir, 'index.html'), 'utf8');
+for (const lang of [null, ...SHELL_LANGUAGES.map((l) => l.code)]) {
+const payload = await fetchTitlesPayload(apiUrl, lang, fetchImpl);
+if (payload) {
+await writeFile(join(distDir, lang ? `titles.${lang}.json` : 'titles.json'), JSON.stringify(payload));
+}
+}
 const ogpDir = join(distDir, 'ogp');
 await mkdir(ogpDir, { recursive: true});
 
@@ -381,6 +421,7 @@ variants.push({
 lang,
 title: translatedTitle,
 markdown: art.markdown,
+tags: art.tags,
 imageUrl: langImageUrl
 });
 }
@@ -406,7 +447,8 @@ title: item.title,
 description: truncateDescription(descriptionFromMarkdown(item.markdown)),
 url: jaUrl,
 imageUrl,
-alternates
+alternates,
+embeddedArticle: embeddedArticleFor(item.id, 'ja', item.title, item.markdown, item.tags)
 });
 await writeFile(join(distDir, `${item.id}.html`), html);
 
@@ -420,7 +462,8 @@ url,
 imageUrl: v.imageUrl,
 lang: v.lang.htmlLang,
 canonicalUrl: url,
-alternates
+alternates,
+embeddedArticle: embeddedArticleFor(item.id, v.lang.code, v.title, v.markdown, v.tags)
 });
 await writeFile(join(distDir, v.lang.code, `${item.id}.html`), langHtml);
 langCounts.set(v.lang.code, langCounts.get(v.lang.code) + 1);

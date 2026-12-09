@@ -154,6 +154,22 @@ export const fetchArticleTitles = async (lang) => {
 // Japanese. Every page uses the titles endpoint as its list
 // source (see useBlog); this remains as the Japanese last-resort
 // fallback when the titles response is unavailable.
+// Static titles file written next to the article shells at build
+// time. Same shape as the ?o=titles response; the caller still
+// refreshes from the API in the background. Null when absent
+// (staging, local dev) so the caller falls back to the API.
+export const fetchStaticTitles = async (lang) => {
+  try {
+    const name = lang === 'en' || lang === 'zh' ? `titles.${lang}.json` : 'titles.json';
+    const response = await fetch(`${import.meta.env.BASE_URL}${name}`);
+    if (!response.ok) return null;
+    const data = await response.json();
+    return Array.isArray(data?.ids) && data.ids.length ? data : null;
+  } catch {
+    return null;
+  }
+};
+
 export const fetchArticleList = async () => {
   const data = await fetchJson(LIST_ENDPOINT, t('articleListFetchFailed'));
   if (!Array.isArray(data?.ids) || !data.ids.length) {
