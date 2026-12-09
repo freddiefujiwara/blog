@@ -7,6 +7,7 @@ MAX_ARTICLES,
 SHELL_LANGUAGES,
 articleIdFromLink,
 buildShellHtml,
+embeddedArticleFor,
 decodeEntities,
 descriptionFromMarkdown,
 fetchArticleItems,
@@ -166,6 +167,30 @@ imageUrl: 'https://freddiefujiwara.com/blog/ogp/ID_A.png'
 expect(html).toContain('<html lang="ja">');
 expect(html).not.toContain('hreflang');
 expect(html).not.toContain('rel="canonical"');
+});
+});
+
+describe('embeddedArticleFor', () => {
+it('上限以下の本文は埋め込み用データを返す', () => {
+expect(embeddedArticleFor('ID_A', 'ja', '題', '本文', ['技術'])).toEqual({
+id: 'ID_A', lang: 'ja', title: '題', markdown: '本文', tags: ['技術']
+});
+});
+it('上限を超える本文は埋め込まない', () => {
+expect(embeddedArticleFor('ID_A', 'ja', '題', 'あ'.repeat(60001), [])).toBeUndefined();
+});
+it('シェルにJSONとして埋め込まれ、</script>で壊れない', () => {
+const html = buildShellHtml(TEMPLATE, {
+title: '題',
+description: '説明',
+url: 'https://freddiefujiwara.com/blog/ID_A',
+imageUrl: 'https://freddiefujiwara.com/blog/ogp/ID_A.png',
+embeddedArticle: embeddedArticleFor('ID_A', 'ja', '題', 'a</script>b', [])
+});
+expect(html).toContain('id="embedded-article"');
+expect(html).not.toContain('a</script>b');
+const json = html.match(/id="embedded-article">([^<]*)</)[1];
+expect(JSON.parse(json).markdown).toBe('a</script>b');
 });
 });
 

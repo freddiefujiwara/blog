@@ -1,6 +1,7 @@
 import { ref, computed, nextTick, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { fetchArticle, fetchArticleList, fetchArticleTitles } from '../services/api';
+import { fetchArticle, fetchArticleList, fetchArticleTitles, fetchStaticTitles } from '../services/api';
+import { readEmbeddedArticle } from '../services/embeddedArticle';
 import { trackArticleRender } from '../analytics';
 import { loadCachedList, saveCachedList } from '../services/listCache';
 import { renderMarkdown } from '../services/markdown';
@@ -119,10 +120,32 @@ export function useBlog() {
     }
   };
 
+  // After showing the embedded body, fetch the live version and
+  // swap it in when it differs and the reader is still on it.
+  const revalidateArticle = (id, lang, shown) => {
+    fetchArticleForLang(id, lang)
+      .then((data) => {
+        if (!data || data.error) return;
+        if (currentId.value !== id || displayedLang !== lang) return;
+        if (data.markdown !== shown.markdown || data.title !== shown.title) {
+          adoptArticle(lang, id, data);
+        } else if (!data.translationStatus) {
+          articleCache.value[cacheKey(lang, id)] = data;
+        }
+      })
+      .catch(() => {});
+  };
+
   const getArticle = async (id, lang) => {
     const key = cacheKey(lang, id);
     if (articleCache.value[key]) {
       adoptArticle(lang, id, articleCache.value[key]);
+      return;
+    }
+    const embedded = readEmbeddedArticle(id, lang);
+    if (embedded) {
+      adoptArticle(lang, id, embedded);
+      revalidateArticle(id, lang, embedded);
       return;
     }
 
@@ -263,7 +286,7 @@ export function useBlog() {
     // Japanese fallback and surfaces the failure instead of
     // mixing languages.
     try {
-      const data = await fetchTitlesForLang(lang);
+      const data = (await fetchStaticTitles(lang)) || (await fetchTitlesForLang(lang));
       if (data?.ids?.length) {
         articleIds.value = data.ids;
         loadedListLang = lang;
@@ -367,7 +390,8 @@ export function useBlog() {
       const requestedId = route
         ? route.params?.id || ''
         : extractRequestedId(getLocationContext());
-      if (requestedId) {
+      const embedded = requestedId ? readEmbeddedArticle(requestedId, lang) : null;
+      if (requestedId && !embedded) {
         startArticleFetch(requestedId, lang);
       }
       const listStartedAt = performance.now();
@@ -391,6 +415,13 @@ export function useBlog() {
         // Match the list-based path below: the previous article
         // clears while the new one is on its way.
         clearCurrentArticle();
+        if (embedded) {
+          adoptArticle(lang, requestedId, embedded);
+          reportArticleRender(requestedId, startedAt, { fetchMs: 0 }, lang);
+          revalidateArticle(requestedId, lang, embedded);
+          listPromise.then(() => prefetch(lang), () => {});
+          return;
+        }
         const early = await takeStartedArticle(requestedId, lang);
         if (early) {
           adoptArticle(lang, requestedId, early);
