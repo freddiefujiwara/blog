@@ -120,21 +120,13 @@ export const buildSearchableArticles = (data) => {
   const titles = data.titles && typeof data.titles === 'object' && !Array.isArray(data.titles)
     ? data.titles
     : {};
-  const cached = {};
-  if (Array.isArray(data.article_cache)) {
-    data.article_cache.forEach((item) => {
-      if (item?.id && typeof item?.title === 'string' && item.title) {
-        cached[item.id] = item.title;
-      }
-    });
-  }
   // A title of the wrong type (a number, an object) counts as no
   // title: the search renders titles as text and calls string
   // methods on them, so a non-string must never leak through.
   return data.ids
     .map((id) => {
       const mapped = titles[id];
-      return { id, title: (typeof mapped === 'string' ? mapped : '') || cached[id] || '' };
+      return { id, title: typeof mapped === 'string' ? mapped : '' };
     })
     .filter((entry) => entry.title);
 };
@@ -150,10 +142,7 @@ export const fetchArticleTitles = async (lang) => {
   return data;
 };
 
-// The full list (with pre-cached article bodies) exists only in
-// Japanese. Every page uses the titles endpoint as its list
-// source (see useBlog); this remains as the Japanese last-resort
-// fallback when the titles response is unavailable.
+
 // Static titles file written next to the article shells at build
 // time. Same shape as the ?o=titles response; the caller still
 // refreshes from the API in the background. Null when absent
@@ -168,12 +157,4 @@ export const fetchStaticTitles = async (lang) => {
   } catch {
     return null;
   }
-};
-
-export const fetchArticleList = async () => {
-  const data = await fetchJson(LIST_ENDPOINT, t('articleListFetchFailed'));
-  if (!Array.isArray(data?.ids) || !data.ids.length) {
-    throw new Error(t('latestNotFound'));
-  }
-  return data;
 };

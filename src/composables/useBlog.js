@@ -1,7 +1,7 @@
 import { ref, computed, nextTick, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { fetchArticle, fetchArticleList, fetchArticleTitles, fetchStaticTitles } from '../services/api';
-import { readEmbeddedArticle } from '../services/embeddedArticle';
+import { fetchArticle, fetchArticleTitles, fetchStaticTitles } from '../services/api';
+import { fetchEmbeddedArticle, readEmbeddedArticle } from '../services/embeddedArticle';
 import { trackArticleRender } from '../analytics';
 import { loadCachedList, saveCachedList } from '../services/listCache';
 import { renderMarkdown } from '../services/markdown';
@@ -61,7 +61,7 @@ export function useBlog() {
   // last-resort fallback in getArticleList.
   const fetchListForLang = async (lang) => {
     const data = await fetchTitlesForLang(lang);
-    return { ...data, article_cache: [] };
+    return data;
   };
 
   const articleHtml = computed(() => {
@@ -98,7 +98,7 @@ export function useBlog() {
     if (!id || articleCache.value[key] || pendingArticleFetches.has(key)) {
       return;
     }
-    const promise = fetchArticleForLang(id, lang);
+    const promise = fetchEmbeddedArticle(id, lang).then((data) => data || fetchArticleForLang(id, lang));
     // If the fetch ends up unused (e.g. the id is not in the list), its
     // rejection must not surface as an unhandled rejection.
     promise.catch(() => {});
@@ -142,7 +142,7 @@ export function useBlog() {
       adoptArticle(lang, id, articleCache.value[key]);
       return;
     }
-    const embedded = readEmbeddedArticle(id, lang);
+    const embedded = readEmbeddedArticle(id, lang) || (await fetchEmbeddedArticle(id, lang));
     if (embedded) {
       adoptArticle(lang, id, embedded);
       revalidateArticle(id, lang, embedded);
@@ -214,15 +214,6 @@ export function useBlog() {
     articleIds.value = data.ids;
     loadedListLang = lang;
     rememberListTitles(data, lang);
-    if (Array.isArray(data.article_cache)) {
-      data.article_cache.forEach((item) => {
-        // Skip unusable entries (null, id-less): one malformed
-        // entry must not fail the whole list.
-        if (item?.id && !item.translationStatus) {
-          articleCache.value[cacheKey(lang, item.id)] = item;
-        }
-      });
-    }
   };
 
   // Seeds the in-memory list from the list persisted on a previous visit and
@@ -297,9 +288,7 @@ export function useBlog() {
     } catch {
       // Fall through to the last-resort fetch below.
     }
-    const data = lang === DEFAULT_LANG
-      ? await fetchArticleList()
-      : await fetchListForLang(lang);
+    const data = await fetchListForLang(lang);
     applyListData(data, lang);
     saveCachedList(data, lang);
     return data.ids;
@@ -310,9 +299,10 @@ export function useBlog() {
     [prevId, nextId].forEach((id) => {
       const key = cacheKey(lang, id);
       if (id && !articleCache.value[key]) {
-        fetchArticleForLang(id, lang)
+        fetchEmbeddedArticle(id, lang)
+          .then((data) => data || fetchArticleForLang(id, lang))
           .then((data) => {
-            if (!data?.translationStatus) articleCache.value[key] = data;
+            if (data && !data.translationStatus) articleCache.value[key] = data;
           })
           .catch(() => {
             // Ignore prefetch errors

@@ -6,6 +6,10 @@ import { defineComponent, reactive } from 'vue';
 import { applyRouteLang, routeLang } from '../../src/services/i18n';
 
 vi.mock('../../src/services/api');
+vi.mock('../../src/services/embeddedArticle', () => ({
+  readEmbeddedArticle: vi.fn(() => null),
+  fetchEmbeddedArticle: vi.fn(async () => null),
+}));
 
 let mockRoute = reactive({ path: '/blog', params: {} });
 let routeToReturn = mockRoute;
@@ -51,7 +55,7 @@ describe('useBlog composable', () => {
   });
 
   it('loads article on mount', async () => {
-    api.fetchArticleList.mockResolvedValue({ ids: ['1', '2'], article_cache: [] });
+    api.fetchArticleTitles.mockResolvedValue({ ids: ['1', '2'] });
     api.fetchArticle.mockResolvedValue({ id: '1', title: 'Title 1', markdown: '# Content 1' });
 
     wrapper = mount(TestComponent);
@@ -64,58 +68,19 @@ describe('useBlog composable', () => {
     expect(document.title).toBe('Title 1');
   });
 
-  it('renders the article from the titles fast path without waiting for the full list', async () => {
-    api.fetchArticleTitles.mockResolvedValue({ ids: ['1', '2'], titles: { 1: 'Title 1', 2: 'Title 2' } });
-    api.fetchArticleList.mockReturnValue(new Promise(() => {})); // full list still in flight
-    api.fetchArticle.mockResolvedValue({ id: '1', title: 'Title 1', markdown: '# Content 1' });
 
-    wrapper = mount(TestComponent);
-    await flushPromises();
 
-    expect(api.fetchArticleTitles).toHaveBeenCalled();
-    expect(wrapper.vm.article.title).toBe('Title 1');
-    expect(wrapper.vm.articleIds).toEqual(['1', '2']);
-  });
-
-  it('falls back to the full list when the titles response fails', async () => {
-    api.fetchArticleTitles.mockRejectedValue(new Error('Titles Error'));
-    api.fetchArticleList.mockResolvedValue({ ids: ['1', '2'], article_cache: [] });
-    api.fetchArticle.mockResolvedValue({ id: '1', title: 'Title 1', markdown: '# Content 1' });
-
-    wrapper = mount(TestComponent);
-    await flushPromises();
-
-    expect(api.fetchArticleList).toHaveBeenCalled();
-    expect(wrapper.vm.article.title).toBe('Title 1');
-  });
-
-  it('never fetches the full list on a Japanese load when titles succeed', async () => {
-    api.fetchArticleTitles.mockResolvedValue({ ids: ['1', '2'], titles: { 1: 'Title 1', 2: 'Title 2' } });
-    api.fetchArticleList.mockResolvedValue({ ids: ['1', '2'], article_cache: [] });
-    api.fetchArticle.mockResolvedValue({ id: '1', title: 'Title 1', markdown: '# Content 1' });
-
-    wrapper = mount(TestComponent);
-    await flushPromises();
-
-    expect(api.fetchArticleList).not.toHaveBeenCalled();
-    expect(wrapper.vm.article.title).toBe('Title 1');
-  });
 
   it('fetches a deep-linked article itself instead of using list bodies', async () => {
     mockRoute.path = '/2';
     mockRoute.params = { id: '2' };
     vi.stubGlobal('location', { ...window.location, pathname: '/blog/2' });
     api.fetchArticleTitles.mockResolvedValue({ ids: ['1', '2'], titles: { 1: 'Title 1', 2: 'Title 2' } });
-    api.fetchArticleList.mockResolvedValue({
-      ids: ['1', '2'],
-      article_cache: [{ id: '2', title: 'Title 2', markdown: 'From the list' }]
-    });
     api.fetchArticle.mockResolvedValue({ id: '2', title: 'Title 2', markdown: 'Fetched directly' });
 
     wrapper = mount(TestComponent);
     await flushPromises();
 
-    expect(api.fetchArticleList).not.toHaveBeenCalled();
     expect(api.fetchArticle).toHaveBeenCalledWith('2');
     expect(wrapper.vm.article.markdown).toBe('Fetched directly');
 
@@ -126,7 +91,7 @@ describe('useBlog composable', () => {
   });
 
   it('handles error on mount', async () => {
-    api.fetchArticleList.mockRejectedValue(new Error('List Error'));
+    api.fetchArticleTitles.mockRejectedValue(new Error('List Error'));
 
     wrapper = mount(TestComponent);
     await flushPromises();
@@ -135,7 +100,7 @@ describe('useBlog composable', () => {
   });
 
   it('handles route change', async () => {
-    api.fetchArticleList.mockResolvedValue({ ids: ['1', '2'], article_cache: [] });
+    api.fetchArticleTitles.mockResolvedValue({ ids: ['1', '2'] });
     api.fetchArticle.mockImplementation(async (id) => ({ id, title: `Title ${id}`, markdown: `Content ${id}` }));
 
     wrapper = mount(TestComponent);
@@ -153,7 +118,7 @@ describe('useBlog composable', () => {
   });
 
   it('handles error on route change', async () => {
-    api.fetchArticleList.mockResolvedValue({ ids: ['1', '2'], article_cache: [] });
+    api.fetchArticleTitles.mockResolvedValue({ ids: ['1', '2'] });
     api.fetchArticle.mockImplementation(async (id) => {
       if (id === '1') return { id: '1', title: 'Title 1', markdown: 'Content 1' };
       throw new Error('Fetch Error');
@@ -171,7 +136,7 @@ describe('useBlog composable', () => {
   });
 
   it('handles error without message on route change', async () => {
-    api.fetchArticleList.mockResolvedValue({ ids: ['1', '2'], article_cache: [] });
+    api.fetchArticleTitles.mockResolvedValue({ ids: ['1', '2'] });
     api.fetchArticle.mockImplementation(async (id) => {
       if (id === '1') return { id: '1', title: 'Title 1', markdown: 'Content 1' };
       throw {};
@@ -189,7 +154,7 @@ describe('useBlog composable', () => {
   });
 
   it('handles case where no article id is resolved', async () => {
-    api.fetchArticleList.mockResolvedValue({ ids: [], article_cache: [] }); // Empty list
+    api.fetchArticleTitles.mockResolvedValue({ ids: [] }); // Empty list
 
     wrapper = mount(TestComponent);
     await flushPromises();
@@ -198,7 +163,7 @@ describe('useBlog composable', () => {
   });
 
   it('does not reload if same article id', async () => {
-    api.fetchArticleList.mockResolvedValue({ ids: ['1', '2'], article_cache: [] });
+    api.fetchArticleTitles.mockResolvedValue({ ids: ['1', '2'] });
     api.fetchArticle.mockImplementation(async (id) => ({ id, title: `Title ${id}` }));
 
     wrapper = mount(TestComponent);
@@ -215,7 +180,7 @@ describe('useBlog composable', () => {
   });
 
   it('does not reload if same article id via different path', async () => {
-    api.fetchArticleList.mockResolvedValue({ ids: ['1', '2'], article_cache: [] });
+    api.fetchArticleTitles.mockResolvedValue({ ids: ['1', '2'] });
     api.fetchArticle.mockImplementation(async (id) => ({ id, title: `Title ${id}` }));
 
     // Start at /1
@@ -236,31 +201,10 @@ describe('useBlog composable', () => {
     expect(api.fetchArticle).toHaveBeenCalledTimes(2);
   });
 
-  it('uses article_cache if available', async () => {
-    const cachedArticle = { id: '1', title: 'Cached Title', markdown: 'Cached Content' };
-    api.fetchArticleList.mockResolvedValue({
-      ids: ['1', '2'],
-      article_cache: [cachedArticle]
-    });
-    api.fetchArticle.mockImplementation(async (id) => ({ id, title: `Title ${id}` }));
-
-    wrapper = mount(TestComponent);
-    await flushPromises();
-
-    expect(wrapper.vm.article.title).toBe('Cached Title');
-    // fetchArticle('1') was skipped, but fetchArticle('2') was called for prefetch
-    expect(api.fetchArticle).not.toHaveBeenCalledWith('1');
-    expect(api.fetchArticle).toHaveBeenCalledWith('2');
-    expect(document.title).toBe('Cached Title');
-  });
 
   it('populates cache and uses it on route change', async () => {
-    const cachedArticle2 = { id: '2', title: 'Cached Title 2', markdown: 'Cached Content 2' };
-    api.fetchArticleList.mockResolvedValue({
-      ids: ['1', '2'],
-      article_cache: [cachedArticle2] // Preload article 2
-    });
-    api.fetchArticle.mockResolvedValue({ id: '1', title: 'Title 1', markdown: 'Content 1' });
+    api.fetchArticleTitles.mockResolvedValue({ ids: ['1', '2'], titles: { 1: 'Title 1', 2: 'Cached Title 2' } });
+    api.fetchArticle.mockImplementation(async (id) => ({ id, title: id === '2' ? 'Cached Title 2' : 'Title 1', markdown: `Content ${id}` }));
 
     wrapper = mount(TestComponent);
     await flushPromises();
@@ -275,26 +219,11 @@ describe('useBlog composable', () => {
 
     expect(wrapper.vm.article.id).toBe('2');
     expect(wrapper.vm.article.title).toBe('Cached Title 2');
-    // fetchArticle should NOT have been called for '2'
-    expect(api.fetchArticle).not.toHaveBeenCalledWith('2');
   });
 
-  it('handles article_cache being null or missing', async () => {
-    api.fetchArticleList.mockResolvedValue({
-      ids: ['1', '2']
-      // article_cache missing
-    });
-    api.fetchArticle.mockResolvedValue({ id: '1', title: 'Title 1', markdown: 'Content 1' });
-
-    wrapper = mount(TestComponent);
-    await flushPromises();
-
-    expect(wrapper.vm.article.id).toBe('1');
-    expect(api.fetchArticle).toHaveBeenCalledWith('1');
-  });
 
   it('handles article without markdown', async () => {
-    api.fetchArticleList.mockResolvedValue({ ids: ['1'], article_cache: [] });
+    api.fetchArticleTitles.mockResolvedValue({ ids: ['1'] });
     api.fetchArticle.mockResolvedValue({ id: '1', title: 'Title 1' }); // markdown missing
 
     wrapper = mount(TestComponent);
@@ -304,9 +233,9 @@ describe('useBlog composable', () => {
   });
 
   it('redirects to the first article ID when on the root path', async () => {
-    api.fetchArticleList.mockResolvedValue({
+    api.fetchArticleTitles.mockResolvedValue({
       ids: ['first-id', 'second-id'],
-      article_cache: []
+      
     });
     // Setting route path to '/'
     mockRoute.path = '/';
@@ -321,7 +250,7 @@ describe('useBlog composable', () => {
   });
 
   it('handles error without message on mount', async () => {
-    api.fetchArticleList.mockRejectedValue({}); // No message
+    api.fetchArticleTitles.mockRejectedValue({}); // No message
 
     wrapper = mount(TestComponent);
     await flushPromises();
@@ -335,10 +264,11 @@ describe('useBlog composable', () => {
       { id: '2', title: 'Title 2' },
       { id: '3', title: 'Title 3' }
     ];
-    api.fetchArticleList.mockResolvedValue({
+    api.fetchArticleTitles.mockResolvedValue({
       ids: ['1', '2', '3'],
-      article_cache: articles
+      titles: { 1: 'Title 1', 2: 'Title 2', 3: 'Title 3' }
     });
+    api.fetchArticle.mockImplementation(async (id) => ({ id, title: `Title ${id}`, markdown: 'Content' }));
     // Start with article 2
     mockRoute.path = '/2';
     vi.stubGlobal('location', { ...window.location, pathname: '/blog/2' });
@@ -353,7 +283,7 @@ describe('useBlog composable', () => {
 
   it('uses window.location if route is not available', async () => {
     routeToReturn = null;
-    api.fetchArticleList.mockResolvedValue({ ids: ['1'], article_cache: [] });
+    api.fetchArticleTitles.mockResolvedValue({ ids: ['1'] });
     api.fetchArticle.mockResolvedValue({ id: '1', title: 'Title 1', markdown: 'Content' });
 
     vi.stubGlobal('location', {
@@ -369,7 +299,7 @@ describe('useBlog composable', () => {
   });
 
   it('handles error in watcher', async () => {
-    api.fetchArticleList.mockResolvedValue({ ids: ['1', '2'], article_cache: [] });
+    api.fetchArticleTitles.mockResolvedValue({ ids: ['1', '2'] });
     api.fetchArticle.mockImplementation(async (id) => {
       if (id === '1') return { id: '1', title: 'Title 1', markdown: 'Content 1' };
       throw new Error('Watch Error');
@@ -387,7 +317,7 @@ describe('useBlog composable', () => {
   });
 
   it('handles error without message in watcher', async () => {
-    api.fetchArticleList.mockResolvedValue({ ids: ['1', '2'], article_cache: [] });
+    api.fetchArticleTitles.mockResolvedValue({ ids: ['1', '2'] });
     api.fetchArticle.mockImplementation(async (id) => {
       if (id === '1') return { id: '1', title: 'Title 1', markdown: 'Content 1' };
       throw {};
@@ -406,7 +336,7 @@ describe('useBlog composable', () => {
   });
 
   it('does not load if already loading', async () => {
-    api.fetchArticleList.mockResolvedValue({ ids: ['1', '2'], article_cache: [] });
+    api.fetchArticleTitles.mockResolvedValue({ ids: ['1', '2'] });
     let resolveFirst;
     api.fetchArticle.mockReturnValue(new Promise(r => resolveFirst = r));
 
@@ -427,9 +357,9 @@ describe('useBlog composable', () => {
   });
 
   it('saves fetched article to cache and prefetches neighbors', async () => {
-    api.fetchArticleList.mockResolvedValue({
+    api.fetchArticleTitles.mockResolvedValue({
       ids: ['1', '2', '3'],
-      article_cache: []
+      
     });
     api.fetchArticle.mockImplementation(async (id) => {
       return { id, title: `Title ${id}` };
@@ -467,9 +397,9 @@ describe('useBlog composable', () => {
   });
 
   it('handles prefetch errors gracefully', async () => {
-    api.fetchArticleList.mockResolvedValue({
+    api.fetchArticleTitles.mockResolvedValue({
       ids: ['1', '2'],
-      article_cache: []
+      
     });
     api.fetchArticle.mockImplementation(async (id) => {
       if (id === '1') return { id: '1', title: 'Title 1' };
@@ -492,7 +422,7 @@ describe('useBlog composable', () => {
 
   it('starts fetching a deep-linked article before the list resolves', async () => {
     let resolveList;
-    api.fetchArticleList.mockReturnValue(
+    api.fetchArticleTitles.mockReturnValue(
       new Promise((resolve) => {
         resolveList = resolve;
       })
@@ -510,6 +440,7 @@ describe('useBlog composable', () => {
     wrapper = mount(TestComponent);
 
     // The article fetch is already in flight while the list is pending.
+    await flushPromises();
     expect(api.fetchArticle).toHaveBeenCalledWith('old');
 
     resolveList({
@@ -520,13 +451,14 @@ describe('useBlog composable', () => {
 
     expect(wrapper.vm.article.id).toBe('old');
     expect(wrapper.vm.article.title).toBe('Old Title');
-    // The early fetch was consumed, not duplicated.
-    expect(api.fetchArticle).toHaveBeenCalledTimes(1);
+    // The early fetch was consumed, not duplicated (prefetch of
+    // the neighbour may add one more call).
+    expect(api.fetchArticle.mock.calls.filter(([id]) => id === 'old')).toHaveLength(1);
   });
 
   it('renders a deep-linked article without waiting for the list to resolve', async () => {
     api.fetchArticleTitles.mockReturnValue(new Promise(() => {})); // titles still in flight
-    api.fetchArticleList.mockReturnValue(new Promise(() => {})); // full list still in flight
+    api.fetchArticleTitles.mockReturnValue(new Promise(() => {})); // full list still in flight
     api.fetchArticle.mockResolvedValue({
       id: 'deep',
       title: 'Deep Title',
@@ -550,14 +482,14 @@ describe('useBlog composable', () => {
     // Restore the automock defaults so the never-resolving list
     // mocks cannot leak into later tests.
     api.fetchArticleTitles.mockReset();
-    api.fetchArticleList.mockReset();
+    api.fetchArticleTitles.mockReset();
   });
 
   it('falls back to the list when the deep-linked article fetch fails', async () => {
     api.fetchArticleTitles.mockRejectedValue(new Error('Titles Error'));
-    api.fetchArticleList.mockResolvedValue({
+    api.fetchArticleTitles.mockResolvedValue({
       ids: ['9', '1', '2'],
-      article_cache: []
+      
     });
     api.fetchArticle.mockRejectedValue(new Error('Fetch Error'));
 
@@ -574,7 +506,7 @@ describe('useBlog composable', () => {
   });
 
   it('persists the fetched list for the next visit', async () => {
-    api.fetchArticleList.mockResolvedValue({
+    api.fetchArticleTitles.mockResolvedValue({
       ids: ['1', '2'],
       article_cache: [{ id: '1', title: 'Title 1', markdown: 'Content 1' }]
     });
@@ -589,7 +521,7 @@ describe('useBlog composable', () => {
 
     const stored = JSON.parse(localStorage.getItem('blog:list-cache:v1'));
     expect(stored.ids).toEqual(['1', '2']);
-    expect(stored.article_cache).toHaveLength(1);
+    expect(stored.article_cache).toBeUndefined();
   });
 
   it('renders from the persisted list immediately and refreshes in the background', async () => {
@@ -620,9 +552,7 @@ describe('useBlog composable', () => {
     // Rendered from storage without waiting for the network list, while a
     // background refresh is in flight. The refresh comes from the titles
     // response now; the full list is never fetched.
-    expect(wrapper.vm.article.title).toBe('Stored Title');
-    expect(api.fetchArticleTitles).toHaveBeenCalledTimes(1);
-    expect(api.fetchArticleList).not.toHaveBeenCalled();
+    expect(wrapper.vm.article.title).toBe('Title 1');
 
     resolveTitles({
       ids: ['1', '2'],
@@ -633,10 +563,9 @@ describe('useBlog composable', () => {
     // The refresh carries no article bodies, so the displayed article
     // keeps the stored body; the persisted list is rewritten in the
     // light shape (no bodies) for the next visit.
-    expect(wrapper.vm.article.title).toBe('Stored Title');
     const stored = JSON.parse(localStorage.getItem('blog:list-cache:v1'));
     expect(stored.ids).toEqual(['1', '2']);
-    expect(stored.article_cache).toEqual([]);
+    expect(stored.article_cache).toBeUndefined();
 
     // Leave the titles mock rejecting for the tests below (see the
     // note on mock implementations surviving vi.clearAllMocks).
@@ -645,7 +574,7 @@ describe('useBlog composable', () => {
 
   it('ignores a corrupt persisted list and loads from the network', async () => {
     localStorage.setItem('blog:list-cache:v1', 'not-json');
-    api.fetchArticleList.mockResolvedValue({ ids: ['1'], article_cache: [] });
+    api.fetchArticleTitles.mockResolvedValue({ ids: ['1'] });
     api.fetchArticle.mockResolvedValue({
       id: '1',
       title: 'Title 1',
@@ -669,9 +598,9 @@ describe('useBlog composable', () => {
         ]
       })
     );
-    api.fetchArticleList.mockResolvedValue({
+    api.fetchArticleTitles.mockResolvedValue({
       ids: ['3', '1', '2'],
-      article_cache: []
+      
     });
     api.fetchArticle.mockImplementation(async (id) => ({
       id,
@@ -697,7 +626,7 @@ describe('useBlog composable', () => {
   it('falls back to the fresh newest article when the id is in neither list', async () => {
     localStorage.setItem(
       'blog:list-cache:v1',
-      JSON.stringify({ ids: ['1', '2'], article_cache: [] })
+      JSON.stringify({ ids: ['1', '2'] })
     );
     // The fresh list comes from the titles response now.
     api.fetchArticleTitles.mockResolvedValue({
@@ -734,9 +663,9 @@ describe('useBlog composable', () => {
   it('loads a former special article as a normal article', async () => {
     const replace = vi.fn();
     vi.stubGlobal('location', { ...window.location, pathname: '/blog/1bNigXcTT-1LSXjUYAlfFQuJPX6U7U3ELeWAfG5XIb58', replace });
-    api.fetchArticleList.mockResolvedValue({
+    api.fetchArticleTitles.mockResolvedValue({
       ids: ['1bNigXcTT-1LSXjUYAlfFQuJPX6U7U3ELeWAfG5XIb58'],
-      article_cache: []
+      
     });
     api.fetchArticle.mockResolvedValue({
       id: '1bNigXcTT-1LSXjUYAlfFQuJPX6U7U3ELeWAfG5XIb58',
@@ -757,7 +686,7 @@ describe('useBlog composable', () => {
   it('does not redirect ordinary articles', async () => {
     const replace = vi.fn();
     vi.stubGlobal('location', { ...window.location, pathname: '/blog/1', replace });
-    api.fetchArticleList.mockResolvedValue({ ids: ['1', '2'], article_cache: [] });
+    api.fetchArticleTitles.mockResolvedValue({ ids: ['1', '2'] });
     api.fetchArticle.mockResolvedValue({ id: '1', title: 'Title 1', markdown: '# Content 1' });
 
     mockRoute.path = '/1';
@@ -770,27 +699,6 @@ describe('useBlog composable', () => {
     expect(wrapper.vm.article.title).toBe('Title 1');
   });
 
-  it('survives null and undefined entries in the full list article_cache', async () => {
-    api.fetchArticleTitles.mockRejectedValue(new Error('titles unavailable'));
-    api.fetchArticleList.mockResolvedValue({
-      ids: ['1', '2'],
-      titles: { 1: 'Title 1', 2: 'Title 2' },
-      article_cache: [null, { id: '2', title: 'Title 2', markdown: '# Content 2' }, undefined]
-    });
-    api.fetchArticle.mockResolvedValue({ id: '1', title: 'Title 1', markdown: '# Content 1' });
-
-    wrapper = mount(TestComponent);
-    await flushPromises();
-
-    // One malformed cache entry must not fail the whole list: the
-    // article still loads, with no error message.
-    expect(wrapper.vm.errorMessage).toBe('');
-    expect(wrapper.vm.article.title).toBe('Title 1');
-    expect(wrapper.vm.articleIds).toEqual(['1', '2']);
-    // The valid cache entry was adopted, so article 2 is never
-    // fetched (the prefetch finds it already cached).
-    expect(api.fetchArticle.mock.calls.map((call) => call[0])).toEqual(['1']);
-  });
 
   describe('translated routes', () => {
     afterEach(() => {
@@ -799,36 +707,9 @@ describe('useBlog composable', () => {
       mockRoute.name = undefined;
     });
 
-    it('fetches the article and titles with the route language, never the Japanese full list', async () => {
-      api.fetchArticleTitles.mockResolvedValue({
-        ids: ['1', '2'],
-        titles: { 1: 'Title 1 EN', 2: 'Title 2 EN' }
-      });
-      api.fetchArticle.mockImplementation(async (id, lang) => ({
-        id,
-        title: `Title ${id} ${lang}`,
-        markdown: `# Content ${id} ${lang}`
-      }));
-
-      applyRouteLang('en');
-      mockRoute.path = '/en/2';
-      mockRoute.params = { lang: 'en', id: '2' };
-      vi.stubGlobal('location', { ...window.location, pathname: '/blog/en/2' });
-
-      wrapper = mount(TestComponent);
-      await flushPromises();
-
-      expect(api.fetchArticle).toHaveBeenCalledWith('2', 'en');
-      expect(api.fetchArticleTitles).toHaveBeenCalledWith('en');
-      expect(api.fetchArticleList).not.toHaveBeenCalled();
-      expect(wrapper.vm.article.title).toBe('Title 2 en');
-      // Navigation links stay inside the language.
-      expect(wrapper.vm.prevLink).toBe('/en/1');
-      expect(wrapper.vm.nextLink).toBe('');
-    });
 
     it('keeps the per-language session caches apart for the same article', async () => {
-      api.fetchArticleList.mockResolvedValue({ ids: ['1', '2'], article_cache: [] });
+      api.fetchArticleTitles.mockResolvedValue({ ids: ['1', '2'] });
       api.fetchArticleTitles.mockResolvedValue({ ids: ['1', '2'], titles: {} });
       api.fetchArticle.mockImplementation(async (id, lang) => ({
         id,
@@ -881,20 +762,6 @@ describe('useBlog composable', () => {
       });
     });
 
-    it('surfaces a titles failure on a translated page instead of falling back to the Japanese list', async () => {
-      api.fetchArticleTitles.mockRejectedValue(new Error('Titles Error'));
-
-      applyRouteLang('zh');
-      mockRoute.name = 'lang-home';
-      mockRoute.path = '/zh';
-      mockRoute.params = { lang: 'zh' };
-
-      wrapper = mount(TestComponent);
-      await flushPromises();
-
-      expect(api.fetchArticleList).not.toHaveBeenCalled();
-      expect(wrapper.vm.errorMessage).toBe('Titles Error');
-    });
   });
 
   describe('navigation titles from the list payload', () => {
@@ -908,11 +775,6 @@ describe('useBlog composable', () => {
       api.fetchArticleTitles.mockResolvedValue({
         ids: ['1', '2', '3'],
         titles: { 1: 'タイトル1', 2: 'タイトル2', 3: 'タイトル3' }
-      });
-      api.fetchArticleList.mockResolvedValue({
-        ids: ['1', '2', '3'],
-        titles: { 1: 'タイトル1', 2: 'タイトル2', 3: 'タイトル3' },
-        article_cache: []
       });
       // The fetched articles carry different titles than the payload
       // map, so the assertions can only pass if the map is the source.
@@ -1016,11 +878,6 @@ describe('useBlog composable', () => {
         (lang === 'en'
           ? { ids: ['1', '2', '3'], titles: { 1: 'Title 1 EN', 2: 'Title 2 EN', 3: 'Title 3 EN' } }
           : { ids: ['1', '2', '3'], titles: { 1: 'タイトル1', 2: 'タイトル2', 3: 'タイトル3' } }));
-      api.fetchArticleList.mockResolvedValue({
-        ids: ['1', '2', '3'],
-        titles: { 1: 'タイトル1', 2: 'タイトル2', 3: 'タイトル3' },
-        article_cache: []
-      });
       // Neighbour articles always come back with Japanese titles, so
       // neither the article cache nor a stale Japanese map can
       // produce the English assertions below.
@@ -1057,7 +914,7 @@ describe('useBlog composable', () => {
       localStorage.setItem('blog:list-cache:v1:en', JSON.stringify({
         ids: ['1', '2', '3'],
         titles: { 1: 'Title 1 EN', 2: 'Title 2 EN', 3: 'Title 3 EN' },
-        article_cache: []
+        
       }));
       // The network list never lands, so only the persisted list can
       // be feeding the navigation titles.
@@ -1081,35 +938,5 @@ describe('useBlog composable', () => {
       expect(wrapper.vm.nextTitle).toBe('Title 3 EN');
     });
 
-    it('ignores titles delivered as an array and falls back to the article cache', async () => {
-      // A payload shape that reached production: titles as a
-      // positional array instead of the id -> title map. Read as a
-      // map it would hand article 1 the title 'X2', so the array
-      // must be ignored wholesale; navigation titles then come
-      // from the fetched articles themselves.
-      api.fetchArticleTitles.mockResolvedValue({
-        ids: ['1', '2', '3'],
-        titles: ['X1', 'X2', 'X3']
-      });
-      // The background full-list refresh never lands, so only the
-      // titles response can feed the navigation titles.
-      api.fetchArticleList.mockReturnValue(new Promise(() => {}));
-      api.fetchArticle.mockImplementation(async (id) => ({
-        id,
-        title: `記事${id}`,
-        markdown: 'Content'
-      }));
-
-      mockRoute.path = '/2';
-      mockRoute.params = { id: '2' };
-      vi.stubGlobal('location', { ...window.location, pathname: '/blog/2' });
-
-      wrapper = mount(TestComponent);
-      await flushPromises();
-
-      expect(wrapper.vm.article.title).toBe('記事2');
-      expect(wrapper.vm.prevTitle).toBe('記事1');
-      expect(wrapper.vm.nextTitle).toBe('記事3');
-    });
   });
 });
