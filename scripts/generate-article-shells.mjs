@@ -77,7 +77,7 @@ export const SHELL_LANGUAGES = [
 
 // How many of the newest articles get shells. Raised from the old RSS
 // feed limit (50) to keep headroom as the article count grows.
-export const MAX_ARTICLES = 100;
+export const MAX_ARTICLES = 500;
 
 // Bodies larger than this are not embedded in the shell (the
 // belongings list is ~170KB); those articles keep loading via
