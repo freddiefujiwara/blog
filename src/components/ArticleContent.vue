@@ -119,8 +119,26 @@ const restartScrollTracking = () => {
 // Articles that carry [[音楽|...]] markers get their track
 // placeholders replaced by one playlist player after each render;
 // leaving the article destroys the player so playback stops.
+const addCopyButtons = () => {
+  if (!rootEl.value) return;
+  rootEl.value.querySelectorAll('pre').forEach((pre) => {
+    if (pre.querySelector('.code-copy')) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'code-copy';
+    button.textContent = 'Copy';
+    button.addEventListener('click', async () => {
+      await navigator.clipboard.writeText(pre.querySelector('code')?.textContent ?? '');
+      button.textContent = 'Copied';
+      setTimeout(() => { button.textContent = 'Copy'; }, 1500);
+    });
+    pre.appendChild(button);
+  });
+};
+
 const refreshAfterRender = () => {
   sweepBrokenCardImages();
+  addCopyButtons();
   mountMusicPlayer(rootEl.value);
   scrollToFragment();
   restartScrollTracking();

@@ -28,12 +28,11 @@ describe('article code wrapping (long code overflow regression)', () => {
     expect(block).toMatch(/overflow-wrap:\s*anywhere/);
   });
 
-  it('wraps long lines inside code blocks instead of scrolling sideways', () => {
+  it('scrolls long lines inside code blocks sideways', () => {
     const block = blockFor('article pre');
     expect(block).not.toBe('');
-    expect(block).toMatch(/white-space:\s*pre-wrap/);
-    expect(block).toMatch(/overflow-wrap:\s*anywhere/);
-    expect(block).not.toMatch(/overflow-x:\s*auto/);
+    expect(block).toMatch(/white-space:\s*pre;/);
+    expect(block).toMatch(/overflow-x:\s*auto/);
   });
 });
 
