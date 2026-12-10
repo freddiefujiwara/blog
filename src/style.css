@@ -652,6 +652,7 @@ article table {
   border-collapse: collapse;
   margin-bottom: 1.5rem;
   width: 100%;
+  font-size: 0.9em;
 }
 
 article th,
@@ -659,6 +660,7 @@ article td {
   border: 1px solid var(--border);
   padding: 8px 12px;
   text-align: left;
+  white-space: nowrap;
 }
 
 article th {
