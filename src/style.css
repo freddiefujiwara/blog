@@ -591,16 +591,28 @@ article code {
 }
 
 article pre {
+  position: relative;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 16px;
   max-width: 100%;
-  /* Wrap long code lines inside the block instead of making the
-     whole page scroll sideways on phones. */
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  overflow-x: auto;
+  white-space: pre;
   line-height: 1.6;
+}
+
+.code-copy {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-elevated);
+  color: var(--text);
+  padding: 2px 8px;
+  font-size: 0.8em;
+  cursor: pointer;
 }
 
 article pre code {
