@@ -285,6 +285,19 @@ export const expandAnchorMarkers = (markdown) => {
   return out.join('\n\n');
 };
 
+// Adds lazy-loading hints to every <img> in the rendered HTML.
+// Image-heavy articles (the belongings list embeds 200+ product
+// images) otherwise fire every request at once on page load.
+// Images that already carry loading= or decoding= keep their
+// explicit attributes.
+export const addLazyImageHints = (html) =>
+  String(html ?? '').replace(/<img\b[^>]*>/g, (tag) => {
+    let out = tag;
+    if (!/\bloading=/.test(out)) out = out.replace('<img', '<img loading="lazy"');
+    if (!/\bdecoding=/.test(out)) out = out.replace('<img', '<img decoding="async"');
+    return out;
+  });
+
 export const renderMarkdown = (markdown, lang = DEFAULT_LANG) => {
   const seen = new Map();
   const renderer = new marked.Renderer();
@@ -312,5 +325,5 @@ export const renderMarkdown = (markdown, lang = DEFAULT_LANG) => {
   // another article gets the same language prefix here.
   const localizedCards = html.replace(/<a class="link-card" href="([^"]+)"/g,
     (match, url) => `<a class="link-card" href="${localizeBlogHref(url, lang)}"`);
-  return wrapTables(localizedCards);
+  return wrapTables(addLazyImageHints(localizedCards));
 };

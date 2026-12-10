@@ -79,10 +79,12 @@ export const SHELL_LANGUAGES = [
 // feed limit (50) to keep headroom as the article count grows.
 export const MAX_ARTICLES = 500;
 
-// Bodies larger than this are not embedded in the shell (the
-// belongings list is ~170KB); those articles keep loading via
-// the API exactly as before.
-export const EMBED_MAX_MARKDOWN_CHARS = 60000;
+// Bodies larger than this are not embedded in the shell and keep
+// loading via the API. 200,000 chars fits the largest article
+// today (the belongings list, ~127K chars / ~170KB), so every
+// current article renders straight from its shell with no API
+// round trip.
+export const EMBED_MAX_MARKDOWN_CHARS = 200000;
 
 export const embeddedArticleFor = (id, lang, title, markdown, tags) =>
 typeof markdown === 'string' && markdown.length <= EMBED_MAX_MARKDOWN_CHARS

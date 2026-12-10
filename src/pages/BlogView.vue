@@ -34,7 +34,6 @@
       <a
         href="#"
         class="copy-link"
-        :class="{ disabled: !rssXml }"
         @click.prevent="copyRSS"
       >{{ copyText }}</a>
     </div>
@@ -42,7 +41,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed } from 'vue';
 import { useRoute } from 'vue-router';
 import ArticleShareButton from '../components/ArticleShareButton.vue';
 import { canIssueShareLink } from '../services/auth';
@@ -87,6 +86,10 @@ const copied = ref(false);
 const copyText = computed(() => (copied.value ? t('copyDone') : t('copy')));
 
 const copyRSS = async () => {
+  // The RSS body is ~280KB, so it is fetched on the first copy
+  // instead of on every article page view (useRSS caches it and
+  // deduplicates concurrent fetches).
+  await fetchRSS();
   if (!rssXml.value) return;
   try {
     await navigator.clipboard.writeText(rssXml.value);
@@ -98,8 +101,4 @@ const copyRSS = async () => {
     console.error('Failed to copy: ', err);
   }
 };
-
-onMounted(() => {
-  fetchRSS();
-});
 </script>

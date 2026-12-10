@@ -177,7 +177,7 @@ id: 'ID_A', lang: 'ja', title: '題', markdown: '本文', tags: ['技術']
 });
 });
 it('上限を超える本文は埋め込まない', () => {
-expect(embeddedArticleFor('ID_A', 'ja', '題', 'あ'.repeat(60001), [])).toBeUndefined();
+expect(embeddedArticleFor('ID_A', 'ja', '題', 'あ'.repeat(200001), [])).toBeUndefined();
 });
 it('シェルにJSONとして埋め込まれ、</script>で壊れない', () => {
 const html = buildShellHtml(TEMPLATE, {
