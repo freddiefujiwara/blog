@@ -140,4 +140,32 @@ describe('LanguageSwitcher', () => {
     expect(buttons[1].classes()).toContain('active');
     expect(buttons[1].attributes('aria-pressed')).toBe('true');
   });
+
+  it('nav placement adds a compact menu showing only the current language', () => {
+    const wrapper = mount(LanguageSwitcher, { props: { placement: 'nav' } });
+    const menu = wrapper.find('.lang-menu');
+    expect(menu.exists()).toBe(true);
+    expect(menu.find('.lang-menu-summary').text()).toBe('日本語 ▾');
+    expect(menu.findAll('.lang-menu-button').map((b) => b.text())).toEqual([
+      '日本語',
+      'English',
+      '中文'
+    ]);
+  });
+
+  it('nav menu buttons switch language the same way and close the menu', async () => {
+    mockRoute.path = '/some-article';
+    const wrapper = mount(LanguageSwitcher, { props: { placement: 'nav' } });
+    const menu = wrapper.find('.lang-menu');
+    menu.element.open = true;
+    await menu.findAll('.lang-menu-button')[1].trigger('click');
+    expect(mockRouter.push).toHaveBeenCalledWith({ path: '/en/some-article', query: {}, hash: '' });
+    expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('en');
+    expect(menu.element.open).toBe(false);
+  });
+
+  it('footer placement renders no menu', () => {
+    const wrapper = mount(LanguageSwitcher);
+    expect(wrapper.find('.lang-menu').exists()).toBe(false);
+  });
 });

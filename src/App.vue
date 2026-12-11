@@ -9,7 +9,7 @@
         <li class="nav-section"><a :href="topContactHref" @click="trackNavClick('contact')">{{ t('navContact') }}</a></li>
         <li><a :href="blogHomeHref" class="active" aria-current="page" @click="trackNavClick('blog')">{{ t('navBlog') }}</a></li>
         <li><a href="https://freddiefujiwara.com/everything-i-own/" @click="trackNavClick('list')">{{ t('navList') }}</a></li>
-        <li><a href="https://freddiefujiwara.com/music" @click="trackNavClick('music')">{{ t('navMusic') }} ♪<span v-if="musicPlayCount !== null" class="music-play-count">{{ formatMusicPlayCount(musicPlayCount) }}</span></a></li>
+        <li class="nav-lang"><LanguageSwitcher placement="nav" /></li>
       </ul>
     </nav>
     <header class="header hero">
@@ -124,7 +124,6 @@ import { AuthRequiredError, canIssueShareLink, captureShareTokenFromUrl, exchang
 import { buildTagIndex, extractTagsMap, mergeTagsMaps } from './services/tags';
 import { trackNavClick } from './analytics';
 import { loadCachedList } from './services/listCache';
-import { fetchMusicPlayCount, formatMusicPlayCount } from './services/musicCount';
 
 const year = new Date().getFullYear();
 
@@ -172,7 +171,6 @@ onMounted(() => {
 // Cumulative 川口の歌 play count for the header nav, read from the
 // top site's music-count.json. Stays null (and renders nothing)
 // until a valid count arrives; any failure keeps it hidden.
-const musicPlayCount = ref(null);
 
 // Same destination as the footer's "最新記事（トップ）へ戻る" link:
 // the first id in the article list is the latest article. The path
@@ -339,13 +337,6 @@ onMounted(async () => {
   // sign-in gate never appears.
   captureShareTokenFromUrl();
   shareAdminVisible.value = canIssueShareLink();
-  // The play count is independent of the article list: fetch it in
-  // parallel and fill the nav in when (and only when) it succeeds.
-  fetchMusicPlayCount().then((count) => {
-    if (count !== null) {
-      musicPlayCount.value = count;
-    }
-  });
   loadTitles();
 });
 
