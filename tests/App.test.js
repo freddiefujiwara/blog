@@ -99,7 +99,7 @@ describe('App', () => {
     expect(wrapper.findAll('.site-footer .foot-links a')).toHaveLength(27);
   });
 
-  it('renders the language switcher in the footer, not in the header nav', async () => {
+  it('renders the language switcher in both the header nav and the footer', async () => {
     const wrapper = mount(App, {
       global: {
         plugins: [router]
@@ -107,7 +107,16 @@ describe('App', () => {
     });
     await flushPromises();
 
-    expect(wrapper.find('.site-nav .lang-switch').exists()).toBe(false);
+    const navSwitcher = wrapper.find('.site-nav .lang-switch');
+    expect(navSwitcher.exists()).toBe(true);
+    expect(navSwitcher.findAll('.lang-switch-button').map((b) => b.text())).toEqual([
+      '日本語',
+      'English',
+      '中文'
+    ]);
+    // 狭い画面では details メニューに畳まれる（出し分けは CSS）
+    expect(navSwitcher.find('.lang-menu').exists()).toBe(true);
+    expect(navSwitcher.findAll('.lang-menu-button')).toHaveLength(3);
     const switcher = wrapper.find('.site-footer .lang-switch');
     expect(switcher.exists()).toBe(true);
     expect(switcher.findAll('.lang-switch-button').map((b) => b.text())).toEqual([
@@ -505,31 +514,11 @@ describe('App', () => {
     expect(heroLink.find('h1').text()).toBe('藤原史和｜川口を歩くQAエンジニア');
   });
 
-  it('shows the shared nav with 川口の歌 and its play count', async () => {
-    fetch.mockImplementation(async (url) => {
-      if (String(url).includes('music-count.json')) {
-        return { ok: true, json: () => Promise.resolve({ count: 85, updated_at: 't' }) };
-      }
-      if (url.includes('?o=rss')) {
-        return { ok: true, text: () => Promise.resolve('<rss>content</rss>') };
-      }
-      if (url.includes('?id=')) {
-        const id = url.split('?id=')[1];
-        return {
-          ok: true,
-          json: () => Promise.resolve({ id, title: `Title ${id}`, markdown: '本文です。' })
-        };
-      }
-      return {
-        ok: true,
-        json: () => Promise.resolve({ ids: ['latest-id'], article_cache: [] })
-      };
-    });
-
+  it('shows the shared nav with the language switcher and no music item', async () => {
     const wrapper = mount(App, { global: { plugins: [router] } });
     await flushPromises();
 
-    const labels = wrapper.findAll('.site-nav ul li').map((li) => li.text());
+    const labels = wrapper.findAll('.site-nav ul > li > a').map((a) => a.text());
     expect(labels).toEqual([
       'トップ',
       'プロフィール',
@@ -537,25 +526,14 @@ describe('App', () => {
       '情報交換',
       'ブログ',
       '持ち物リスト',
-      '川口の歌 ♪85回再生',
     ]);
-    const musicLink = wrapper.find('.site-nav a[href="https://freddiefujiwara.com/music"]');
-    expect(musicLink.exists()).toBe(true);
-    expect(musicLink.find('.music-play-count').text()).toBe('85回再生');
+    expect(wrapper.find('.site-nav a[href="https://freddiefujiwara.com/music"]').exists()).toBe(false);
+    expect(wrapper.find('.music-play-count').exists()).toBe(false);
+    expect(wrapper.find('.site-nav li.nav-lang .lang-switch').exists()).toBe(true);
     // The three top-page section links fold away on narrow screens.
     expect(
       wrapper.findAll('.site-nav li.nav-section').map((li) => li.text())
     ).toEqual(['プロフィール', '活動・発信', '情報交換']);
-  });
-
-  it('hides the play count when music-count.json has no valid count', async () => {
-    const wrapper = mount(App, { global: { plugins: [router] } });
-    await flushPromises();
-
-    const musicLink = wrapper.find('.site-nav a[href="https://freddiefujiwara.com/music"]');
-    expect(musicLink.exists()).toBe(true);
-    expect(musicLink.text()).toBe('川口の歌 ♪');
-    expect(wrapper.find('.music-play-count').exists()).toBe(false);
   });
 
   describe('top page and blog links follow the UI language', () => {
@@ -607,7 +585,6 @@ describe('App', () => {
         ]);
         // Links to the other apps carry no language segment.
         expect(navHrefs(wrapper)).toContain('https://freddiefujiwara.com/everything-i-own/');
-        expect(navHrefs(wrapper)).toContain('https://freddiefujiwara.com/music');
       } finally {
         setLang('ja');
       }

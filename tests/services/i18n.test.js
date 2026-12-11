@@ -78,7 +78,6 @@ describe('i18n service', () => {
     setLang('en');
     expect(t('tagPageTitle', { tag: '川口' })).toBe('Tag: 川口');
     expect(t('tagPageTitle')).toBe('Tag: {tag}');
-    expect(t('musicPlayCount', { count: '1,234' })).toBe('1,234 plays');
   });
 
   it('falls back to Japanese for a key a language does not carry', () => {
