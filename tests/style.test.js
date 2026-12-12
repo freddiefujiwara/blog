@@ -230,3 +230,14 @@ describe('article text wrapping (long unbroken text overflow regression)', () =>
     },
   );
 });
+
+describe('per-item share icon row', () => {
+  it('keeps the icons small (16px) and muted, with padding for the tap target', () => {
+    const icon = blockFor('.article-content .item-share-btn svg');
+    expect(icon).toContain('width: 16px');
+    expect(icon).toContain('height: 16px');
+    const button = blockFor('.article-content .item-share-btn');
+    expect(button).toContain('color: var(--muted)');
+    expect(button).toContain('padding: 6px');
+  });
+});

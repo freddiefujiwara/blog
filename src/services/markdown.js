@@ -1,5 +1,7 @@
 import { marked } from 'marked';
 import { DEFAULT_LANG, isSupportedLang, t } from './i18n.js';
+import { buildArticleUrl, buildShareLinks } from '../share.js';
+import { SHARE_ICON_PATHS } from '../shareIcons.js';
 
 // marked strikes text wrapped in a single pair of tildes (~text~),
 // not only the double-tilde form (~~text~~). Japanese articles use
@@ -236,15 +238,43 @@ export const wrapTables = (html) => String(html ?? '')
 // marker binds to the most recent bold-only paragraph above it —
 // the entry's title: the title is rewritten with an anchor id
 // (hashed from its text, see hashItemText) and the marker itself is
-// replaced by a small "この項目へのリンク" line pointing at it, so
-// a reader can pick up the entry's fragment URL from the page. A
-// heading or a successful binding clears the candidate title, and a
-// marker with no title above it is dropped silently. Ids are unique
-// within one article: repeated titles gain "-2", "-3", ... suffixes.
+// replaced by a small muted share icon row (X, Facebook, Threads,
+// link copy — the reader app's card footer, a size smaller) whose
+// destination is the entry's fragment URL, exactly where the old
+// "この項目へのリンク" text line pointed. The share intents carry
+// the canonical article URL plus the fragment and the entry title
+// as the share text; without an article id (shared-article markup,
+// tests) they fall back to the bare fragment. A heading or a
+// successful binding clears the candidate title, and a marker with
+// no title above it is dropped silently. Ids are unique within one
+// article: repeated titles gain "-2", "-3", ... suffixes.
 const ANCHOR_MARKER_PATTERN = /^(?:\[\[アンカーリンク\]\]|［［アンカーリンク］］)$/;
 const BOLD_ONLY_PATTERN = /^\*\*([^*]+)\*\*$/;
 
-export const expandAnchorMarkers = (markdown) => {
+
+const escapeHtmlAttr = (text) => escapeHtmlText(text).replace(/"/g, '&quot;');
+
+// The per-item share row: icon-only, muted, smaller than the
+// reader's card footer. The copy button carries the fragment URL
+// in data-copy-url; ArticleContent's click delegation copies it
+// and swaps in the check icon briefly. The old text label lives
+// on as the group's aria-label.
+const itemShareRow = (title, itemUrl) => {
+  const icon = (key) =>
+    `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SHARE_ICON_PATHS[key]}"/></svg>`;
+  const links = buildShareLinks({ title, url: itemUrl })
+    .filter((link) => link.key !== 'line')
+    .map((link) => {
+      const label = escapeHtmlAttr(t('shareOn', { service: link.label }));
+      return `<a class="item-share-btn" href="${escapeHtmlAttr(link.href)}" target="_blank" rel="noopener noreferrer" aria-label="${label}" title="${label}">${icon(link.key)}</a>`;
+    })
+    .join('');
+  const copyLabel = escapeHtmlAttr(t('copyLink'));
+  const copy = `<button type="button" class="item-share-btn item-share-copy" data-copy-url="${escapeHtmlAttr(itemUrl)}" aria-label="${copyLabel}" title="${escapeHtmlAttr(t('itemLink'))}">${icon('copy')}</button>`;
+  return `<p class="item-share" role="group" aria-label="${escapeHtmlAttr(t('itemLink'))}">${links}${copy}</p>`;
+};
+
+export const expandAnchorMarkers = (markdown, { articleId = '', lang = DEFAULT_LANG } = {}) => {
   const blocks = String(markdown ?? '').split(/\n{2,}/);
   const seen = new Map();
   const out = [];
@@ -275,9 +305,10 @@ export const expandAnchorMarkers = (markdown) => {
       const base = hashItemText(candidateTitle);
       const id = count === 1 ? base : `${base}-${count}`;
       out[candidateIndex] = `<p id="${id}"><strong>${escapeHtmlText(candidateTitle)}</strong></p>`;
+      const itemUrl = articleId ? `${buildArticleUrl(articleId, lang)}#${id}` : `#${id}`;
+      out.push(itemShareRow(candidateTitle, itemUrl));
       candidateIndex = -1;
       candidateTitle = '';
-      out.push(`<p class="item-link"><a href="#${id}">${t('itemLink')}</a></p>`);
       return;
     }
     out.push(block);
@@ -298,7 +329,7 @@ export const addLazyImageHints = (html) =>
     return out;
   });
 
-export const renderMarkdown = (markdown, lang = DEFAULT_LANG) => {
+export const renderMarkdown = (markdown, lang = DEFAULT_LANG, options = {}) => {
   const seen = new Map();
   const renderer = new marked.Renderer();
   // marked v13+ のレンダラ API: メソッドはトークンオブジェクトを受け取り、
@@ -319,7 +350,7 @@ export const renderMarkdown = (markdown, lang = DEFAULT_LANG) => {
     const id = count === 1 ? base : `${base}-${count}`;
     return `<h${depth} id="${id}">${text}</h${depth}>\n`;
   };
-  const html = marked.parse(expandAnchorMarkers(delimitBareUrls(markdown ?? '')), { renderer });
+  const html = marked.parse(expandAnchorMarkers(delimitBareUrls(markdown ?? ''), { ...options, lang }), { renderer });
   // Link cards arrive as finished HTML (see delimitBareUrls), so
   // the link renderer never sees their hrefs; a card pointing at
   // another article gets the same language prefix here.

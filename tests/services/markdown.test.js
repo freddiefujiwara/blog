@@ -68,15 +68,25 @@ describe('renderMarkdown tildes', () => {
 });
 
 describe('renderMarkdown anchor markers', () => {
-  it('anchors the title above an [[アンカーリンク]] marker and replaces the marker with a link line', () => {
+  it('anchors the title above an [[アンカーリンク]] marker and replaces the marker with a share icon row', () => {
     const html = renderMarkdown('![イラスト](https://example.com/a.jpg)\n\n**沖縄に長期滞在したい**\n\n目標：50歳台\n\n[[アンカーリンク]]\n\nメモです。');
     const id = hashItemText('沖縄に長期滞在したい');
     expect(html).toContain(`<p id="${id}"><strong>沖縄に長期滞在したい</strong></p>`);
-    const link = `<p class="item-link"><a href="#${id}">この項目へのリンク</a></p>`;
-    expect(html).toContain(link);
-    expect(html.indexOf('<p>目標：50歳台</p>')).toBeLessThan(html.indexOf(link));
-    expect(html.indexOf(link)).toBeLessThan(html.indexOf('<p>メモです。</p>'));
+    const row = '<p class="item-share" role="group" aria-label="この項目へのリンク">';
+    expect(html).toContain(row);
+    expect(html.indexOf('<p>目標：50歳台</p>')).toBeLessThan(html.indexOf(row));
+    expect(html.indexOf(row)).toBeLessThan(html.indexOf('<p>メモです。</p>'));
     expect(html).not.toContain('アンカーリンク');
+    // Icon-only row: X, Facebook, Threads, copy — no text labels,
+    // no LINE, and without an article id the destination is the
+    // bare fragment, exactly where the old text link pointed.
+    expect(html.match(/class="item-share-btn"/g)).toHaveLength(3);
+    expect(html).toContain('aria-label="Xで共有"');
+    expect(html).toContain('aria-label="Facebookで共有"');
+    expect(html).toContain('aria-label="Threadsで共有"');
+    expect(html).not.toContain('LINE');
+    expect(html).toContain(`data-copy-url="#${id}"`);
+    expect(html).toContain(encodeURIComponent(`#${id}`));
   });
 
   it('keeps the item title when its description starts with a hashtag', () => {
@@ -85,26 +95,27 @@ describe('renderMarkdown anchor markers', () => {
     const html = renderMarkdown(md);
     const id = hashItemText(title);
     expect(html).toContain('<p id="' + id + '"><strong>' + title + '</strong></p>');
-    expect(html).toContain('<p class="item-link"><a href="#' + id + '">この項目へのリンク</a></p>');
+    expect(html).toContain('<p class="item-share" role="group" aria-label="この項目へのリンク">');
+    expect(html).toContain('data-copy-url="#' + id + '"');
     expect(html).toContain('#川口製品');
   });
 
   it('accepts the full-width marker variant', () => {
     const html = renderMarkdown('**タイトル**\n\n［［アンカーリンク］］');
     expect(html).toContain(`<p id="${hashItemText('タイトル')}">`);
-    expect(html).toContain('この項目へのリンク');
+    expect(html).toContain('class="item-share"');
   });
 
   it('adds no anchor when the article has no marker, even for image + bold items', () => {
     const html = renderMarkdown('![イラスト](https://example.com/a.jpg)\n\n**タイトル**\n\n目標：50歳台');
     expect(html).not.toContain('id="item-');
-    expect(html).not.toContain('item-link');
+    expect(html).not.toContain('item-share');
     expect(html).toContain('<p><strong>タイトル</strong></p>');
   });
 
   it('drops a marker with no bold title above it', () => {
     const html = renderMarkdown('導入文です。\n\n[[アンカーリンク]]\n\n本文です。');
-    expect(html).not.toContain('item-link');
+    expect(html).not.toContain('item-share');
     expect(html).not.toContain('アンカーリンク');
     expect(html).toContain('<p>本文です。</p>');
   });
@@ -112,7 +123,7 @@ describe('renderMarkdown anchor markers', () => {
   it('does not bind a marker across a heading', () => {
     const html = renderMarkdown('**タイトル**\n\n## 見出し\n\n[[アンカーリンク]]');
     expect(html).not.toContain('id="item-');
-    expect(html).not.toContain('item-link');
+    expect(html).not.toContain('item-share');
   });
 
   it('binds the marker to the most recent title only', () => {
@@ -126,7 +137,28 @@ describe('renderMarkdown anchor markers', () => {
     const html = renderMarkdown(md);
     expect(html).toContain(`<p id="${hashItemText('同じ題')}">`);
     expect(html).toContain(`<p id="${hashItemText('同じ題')}-2">`);
-    expect(html).toContain(`<a href="#${hashItemText('同じ題')}-2">`);
+    expect(html).toContain(`data-copy-url="#${hashItemText('同じ題')}-2"`);
+  });
+  it('shares the canonical fragment URL when the article id is known', () => {
+    const html = renderMarkdown('**沖縄に長期滞在したい**\n\n[[アンカーリンク]]', 'ja', { articleId: 'abc123' });
+    const id = hashItemText('沖縄に長期滞在したい');
+    const itemUrl = `https://freddiefujiwara.com/blog/abc123#${id}`;
+    expect(html).toContain(`data-copy-url="${itemUrl}"`);
+    // X intent: item title as text, encoded fragment URL as url.
+    expect(html).toContain(
+      `https://twitter.com/intent/tweet?text=${encodeURIComponent('沖縄に長期滞在したい')}&amp;url=${encodeURIComponent(itemUrl)}`
+    );
+    expect(html).toContain(
+      `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(itemUrl)}`
+    );
+    expect(html).toContain(
+      `https://www.threads.net/intent/post?text=${encodeURIComponent(`沖縄に長期滞在したい\n${itemUrl}`)}`
+    );
+  });
+
+  it('uses the language-prefixed canonical URL on translated pages', () => {
+    const html = renderMarkdown('**Item**\n\n[[アンカーリンク]]', 'en', { articleId: 'abc123' });
+    expect(html).toContain(`data-copy-url="https://freddiefujiwara.com/blog/en/abc123#${hashItemText('Item')}"`);
   });
 });
 
