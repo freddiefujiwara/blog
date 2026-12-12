@@ -1,5 +1,5 @@
 <template>
-  <article v-if="article" ref="rootEl" class="article-content" @error.capture="handleImageError">
+  <article v-if="article" ref="rootEl" class="article-content" @error.capture="handleImageError" @click="handleItemShareCopy">
     <h1>{{ article.title }}</h1>
     <TagChips :tags="articleTags" />
     <template v-if="markerSegments">
@@ -22,7 +22,8 @@ import TagChips from './TagChips.vue';
 import { splitHtmlAtTocMarkers } from '../services/markdown.js';
 import { extractArticleTags } from '../services/tags.js';
 import { destroyMusicPlayer, mountMusicPlayer, refreshMusicPlayerLabels } from '../services/musicPlayer.js';
-import { currentLang } from '../services/i18n.js';
+import { currentLang, t } from '../services/i18n.js';
+import { SHARE_ICON_PATHS } from '../shareIcons.js';
 import { createScrollDepthTracker } from '../services/scrollDepth.js';
 import { trackArticleScroll } from '../analytics.js';
 import { LINK_CARD_FALLBACK_IMAGE } from '../constants.js';
@@ -81,6 +82,31 @@ const sweepBrokenCardImages = () => {
     .forEach((img) => {
       if (img.complete && img.naturalWidth === 0) swapToFallback(img);
     });
+};
+
+
+// Per-item share rows (services/markdown.js) are plain HTML inside
+// v-html, so their copy buttons are handled by delegation here:
+// copy the entry's fragment URL and swap in a check icon briefly,
+// like the reader's card footer.
+const handleItemShareCopy = async (event) => {
+  const button = event.target.closest?.('.item-share-copy');
+  if (!button || !rootEl.value?.contains(button)) return;
+  try {
+    await navigator.clipboard.writeText(button.dataset.copyUrl ?? '');
+  } catch {
+    return;
+  }
+  const path = button.querySelector('path');
+  const originalLabel = button.getAttribute('aria-label');
+  if (path) path.setAttribute('d', SHARE_ICON_PATHS.check);
+  button.classList.add('is-copied');
+  button.setAttribute('aria-label', t('copied'));
+  setTimeout(() => {
+    if (path) path.setAttribute('d', SHARE_ICON_PATHS.copy);
+    button.classList.remove('is-copied');
+    if (originalLabel) button.setAttribute('aria-label', originalLabel);
+  }, 1500);
 };
 
 // Shared links can carry a fragment for a heading (h-…) or an item

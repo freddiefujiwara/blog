@@ -1,4 +1,4 @@
-import { mount, RouterLinkStub } from '@vue/test-utils';
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ArticleContent from '../../src/components/ArticleContent.vue';
 
@@ -248,5 +248,26 @@ describe('ArticleContent', () => {
       expect(scrollIntoView).not.toHaveBeenCalled();
       wrapper.unmount();
     });
+  });
+
+  it('copies the item fragment URL from the per-item share row', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true
+    });
+    const url = 'https://freddiefujiwara.com/blog/abc123#item-12345678';
+    const wrapper = mount(ArticleContent, {
+      props: {
+        article: { title: 'T' },
+        articleHtml: `<p class="item-share"><button type="button" class="item-share-btn item-share-copy" data-copy-url="${url}" aria-label="リンクをコピー"><svg viewBox="0 0 24 24"><path d="M0 0"/></svg></button></p>`
+      }
+    });
+    const button = wrapper.find('button.item-share-copy');
+    await button.trigger('click');
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith(url);
+    expect(button.classes()).toContain('is-copied');
+    expect(button.attributes('aria-label')).toBe('コピーしました');
   });
 });

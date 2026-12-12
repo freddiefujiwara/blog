@@ -68,7 +68,11 @@ export function useBlog() {
     if (!article.value) {
       return '';
     }
-    return renderMarkdown(article.value.markdown, contentLang.value);
+    // The article id lets per-item share rows point at the
+      // canonical fragment URL instead of a bare #fragment.
+      return renderMarkdown(article.value.markdown, contentLang.value, {
+        articleId: article.value.id || currentId.value
+      });
   });
 
   const navigationLinks = computed(() =>
