@@ -282,7 +282,7 @@ export const expandAnchorMarkers = (markdown, { articleId = '', lang = DEFAULT_L
   let candidateTitle = '';
   blocks.forEach((block) => {
     const trimmed = block.trim();
-    if (trimmed.startsWith('#')) {
+    if (/^#{1,6}(?:[ \t]|$)/.test(trimmed)) {
       candidateIndex = -1;
       candidateTitle = '';
       out.push(block);

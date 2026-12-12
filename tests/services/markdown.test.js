@@ -89,6 +89,17 @@ describe('renderMarkdown anchor markers', () => {
     expect(html).toContain(encodeURIComponent(`#${id}`));
   });
 
+  it('keeps the item title when its description starts with a hashtag', () => {
+    const title = '1. トイレットペーパー ダブル';
+    const md = '**' + title + '**\n\n#川口製品\n説明文です。\n\n[[アンカーリンク]]';
+    const html = renderMarkdown(md);
+    const id = hashItemText(title);
+    expect(html).toContain('<p id="' + id + '"><strong>' + title + '</strong></p>');
+    expect(html).toContain('<p class="item-share" role="group" aria-label="この項目へのリンク">');
+    expect(html).toContain('data-copy-url="#' + id + '"');
+    expect(html).toContain('#川口製品');
+  });
+
   it('accepts the full-width marker variant', () => {
     const html = renderMarkdown('**タイトル**\n\n［［アンカーリンク］］');
     expect(html).toContain(`<p id="${hashItemText('タイトル')}">`);
