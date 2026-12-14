@@ -37,7 +37,7 @@ import { currentLang, localizedPath, setLang, t } from '../services/i18n';
 // showing only the current language; CSS folds the inline buttons
 // away and shows the menu on narrow screens, so the one-line nav
 // stays uncramped on phones.
-const props = defineProps({
+defineProps({
   placement: {
     type: String,
     default: 'footer'
