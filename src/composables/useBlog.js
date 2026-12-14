@@ -1,11 +1,11 @@
 import { ref, computed, nextTick, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { fetchArticle, fetchArticleTitles, fetchStaticTitles } from '../services/api';
-import { fetchEmbeddedArticle, readEmbeddedArticle } from '../services/embeddedArticle';
+import { readEmbeddedArticle } from '../services/embeddedArticle';
 import { trackArticleRender } from '../analytics';
-import { loadCachedList, saveCachedList } from '../services/listCache';
 import { renderMarkdown } from '../services/markdown';
 import { DEFAULT_LANG, contentLang, t } from '../services/i18n';
+import { articleCacheKey, useArticleContent } from './useArticleContent';
+import { useArticleList } from './useArticleList';
 import {
   resolveArticleId,
   extractRequestedId,
@@ -15,54 +15,16 @@ import {
 export function useBlog() {
   const route = useRoute();
   const router = useRouter();
-  const article = ref(null);
-  const articleIds = ref([]);
-  const errorMessage = ref('');
-  const currentId = ref('');
   const loading = ref(false);
-  const articleCache = ref({});
-  // Article titles for the current list, keyed by id, taken from
-  // the titles map the list payloads themselves carry. Navigation
-  // links read neighbour titles from here first, so they always
-  // speak the page's language; the session article cache is only a
-  // fallback for ids the payload did not name.
-  const listTitles = ref({});
-  let listTitlesLang = null;
-  const pendingArticleFetches = new Map();
-  let listRefreshInFlight = false;
-  // The language the in-memory article list was loaded in. Article
-  // ids are the same in every language, but titles are not, so a
-  // language switch must reload the list even when ids are present.
-  let loadedListLang = null;
-  // The language of the currently displayed article. Switching the
-  // language of the SAME article (same id, new prefix) must refetch
-  // it, so "already showing this id" is only a shortcut within one
-  // language.
-  let displayedLang = null;
-
-  // Session caches are keyed per language: the same article id in
-  // Japanese and in translation are different content and must
-  // never be served in each other's place.
-  const cacheKey = (lang, id) => `${lang}:${id}`;
-
-  // Japanese API calls keep their original shape exactly (no lang
-  // argument, no lang parameter on the wire); only translated pages
-  // pass the language through.
-  const fetchArticleForLang = (id, lang) =>
-    (lang === DEFAULT_LANG ? fetchArticle(id) : fetchArticle(id, lang));
-  const fetchTitlesForLang = (lang) =>
-    (lang === DEFAULT_LANG ? fetchArticleTitles() : fetchArticleTitles(lang));
-
-  // The titles response is the list source in every language: it
-  // carries the same ids, titles and tags as the full list, just
-  // no article bodies, which are fetched per article instead.
-  // The full list (ten pre-cached bodies, ~120KB) no longer gates
-  // or trails every page view; it remains only as the Japanese
-  // last-resort fallback in getArticleList.
-  const fetchListForLang = async (lang) => {
-    const data = await fetchTitlesForLang(lang);
-    return data;
-  };
+  const {
+    article, currentId, errorMessage,
+    cachedTitle, isDisplaying, clearCurrentArticle, adoptArticle, revalidateArticle,
+    startArticleFetch, takeStartedArticle, getArticle, prefetch, refreshDisplayedArticleFromCache
+  } = useArticleContent();
+  const { articleIds, listTitles, primeListFromCache, getArticleList, fetchListForLang, applyAndPersistList } =
+    useArticleList((lang) => {
+      if (lang === contentLang.value) refreshDisplayedArticleFromCache(lang);
+    });
 
   const articleHtml = computed(() => {
     if (!article.value) {
@@ -87,85 +49,16 @@ export function useBlog() {
   const nextLink = computed(() => navigationLinks.value.nextLink);
   const prevTitle = computed(() =>
     listTitles.value[navigationLinks.value.prevId]
-    || articleCache.value[cacheKey(contentLang.value, navigationLinks.value.prevId)]?.title
+    || cachedTitle(navigationLinks.value.prevId, contentLang.value)
     || '');
   const nextTitle = computed(() =>
     listTitles.value[navigationLinks.value.nextId]
-    || articleCache.value[cacheKey(contentLang.value, navigationLinks.value.nextId)]?.title
+    || cachedTitle(navigationLinks.value.nextId, contentLang.value)
     || '');
 
-  // Starts fetching an article before the article list has arrived, so a
-  // deep-linked article downloads in parallel with the list instead of
-  // waiting for it. The pending promise is consumed by getArticle.
-  const startArticleFetch = (id, lang) => {
-    const key = cacheKey(lang, id);
-    if (!id || articleCache.value[key] || pendingArticleFetches.has(key)) {
-      return;
-    }
-    const promise = fetchEmbeddedArticle(id, lang).then((data) => data || fetchArticleForLang(id, lang));
-    // If the fetch ends up unused (e.g. the id is not in the list), its
-    // rejection must not surface as an unhandled rejection.
-    promise.catch(() => {});
-    pendingArticleFetches.set(key, promise);
-  };
-
-  // Makes a fetched article the displayed one and remembers it in
-  // the session cache.
-  const adoptArticle = (lang, id, data) => {
-    // A later visit should retry an incomplete translation, not pin
-    // a pending notice or an older version for the whole session.
-    if (!data?.translationStatus) articleCache.value[cacheKey(lang, id)] = data;
-    article.value = data;
-    currentId.value = id;
-    displayedLang = lang;
-    errorMessage.value = '';
-    if (data?.title) {
-      document.title = data.title;
-    }
-  };
-
-  // After showing the embedded body, fetch the live version and
-  // swap it in when it differs and the reader is still on it.
-  const revalidateArticle = (id, lang, shown) => {
-    fetchArticleForLang(id, lang)
-      .then((data) => {
-        if (!data || data.error) return;
-        if (currentId.value !== id || displayedLang !== lang) return;
-        if (data.markdown !== shown.markdown || data.title !== shown.title) {
-          adoptArticle(lang, id, data);
-        } else if (!data.translationStatus) {
-          articleCache.value[cacheKey(lang, id)] = data;
-        }
-      })
-      .catch(() => {});
-  };
-
-  const getArticle = async (id, lang) => {
-    const key = cacheKey(lang, id);
-    if (articleCache.value[key]) {
-      adoptArticle(lang, id, articleCache.value[key]);
-      return;
-    }
-    const embedded = readEmbeddedArticle(id, lang) || (await fetchEmbeddedArticle(id, lang));
-    if (embedded) {
-      adoptArticle(lang, id, embedded);
-      revalidateArticle(id, lang, embedded);
-      return;
-    }
-
-    const pending = pendingArticleFetches.get(key);
-    if (pending) {
-      pendingArticleFetches.delete(key);
-      try {
-        adoptArticle(lang, id, await pending);
-        return;
-      } catch {
-        // Fall through to a fresh fetch so error handling matches the
-        // behavior when no early fetch was started.
-      }
-    }
-
-    adoptArticle(lang, id, await fetchArticleForLang(id, lang));
+  const prefetchNeighbours = (lang) => {
+    const { prevId, nextId } = navigationLinks.value;
+    prefetch([prevId, nextId], lang);
   };
 
   const getLocationContext = () => {
@@ -190,131 +83,6 @@ export function useBlog() {
     };
   };
 
-  // Clears the displayed article while its replacement is on its way.
-  const clearCurrentArticle = () => {
-    article.value = null;
-    errorMessage.value = '';
-  };
-
-  // Rebuilds the id -> title map from a list payload. Every list
-  // response (full list, titles response, persisted list) carries
-  // titles as an id-keyed map in the list's own language, so the
-  // map is replaced wholesale whenever one arrives. A payload
-  // without a map (older API responses) keeps the current map
-  // within the same language, but never inherits one across a
-  // language switch.
-  const rememberListTitles = (data, lang) => {
-    const titles = data?.titles;
-    if (titles && typeof titles === 'object' && !Array.isArray(titles)) {
-      listTitles.value = { ...titles };
-      listTitlesLang = lang;
-    } else if (listTitlesLang !== lang) {
-      listTitles.value = {};
-      listTitlesLang = lang;
-    }
-  };
-
-  const applyListData = (data, lang) => {
-    articleIds.value = data.ids;
-    loadedListLang = lang;
-    rememberListTitles(data, lang);
-  };
-
-  // Seeds the in-memory list from the list persisted on a previous visit and
-  // refreshes it in the background, so repeat visits render immediately.
-  // Returns true when the in-memory list came from the persisted cache (and
-  // may therefore be stale).
-  const primeListFromCache = (lang) => {
-    if (articleIds.value.length > 0 && loadedListLang === lang) {
-      return false;
-    }
-    const cached = loadCachedList(lang);
-    if (!cached) {
-      return false;
-    }
-    applyListData(cached, lang);
-    refreshArticleList(lang);
-    return true;
-  };
-
-  const refreshArticleList = async (lang) => {
-    if (listRefreshInFlight) {
-      return;
-    }
-    listRefreshInFlight = true;
-    try {
-      const data = await fetchListForLang(lang);
-      applyListData(data, lang);
-      saveCachedList(data, lang);
-      // Keep the displayed article in sync when the refresh brought a
-      // newer version of it — but only a refresh in the language the
-      // reader is currently looking at may touch the display.
-      const fresh = currentId.value && lang === contentLang.value
-        ? articleCache.value[cacheKey(lang, currentId.value)]
-        : null;
-      if (fresh && article.value && fresh !== article.value) {
-        article.value = fresh;
-        if (fresh.title) {
-          document.title = fresh.title;
-        }
-      }
-    } catch {
-      // Keep showing the persisted list when the refresh fails.
-    } finally {
-      listRefreshInFlight = false;
-    }
-  };
-
-  const getArticleList = async (lang) => {
-    if (articleIds.value.length > 0 && loadedListLang === lang) {
-      return articleIds.value;
-    }
-    primeListFromCache(lang);
-    if (articleIds.value.length > 0 && loadedListLang === lang) {
-      return articleIds.value;
-    }
-    // The ids come from the titles response — the list source in
-    // every language (see fetchListForLang) — and a background
-    // refresh keeps the list current from the same source. If the
-    // titles response is unavailable, Japanese pages fall back to
-    // the full list as a last resort; a translated page has no
-    // Japanese fallback and surfaces the failure instead of
-    // mixing languages.
-    try {
-      const data = (await fetchStaticTitles(lang)) || (await fetchTitlesForLang(lang));
-      if (data?.ids?.length) {
-        articleIds.value = data.ids;
-        loadedListLang = lang;
-        rememberListTitles(data, lang);
-        refreshArticleList(lang);
-        return data.ids;
-      }
-    } catch {
-      // Fall through to the last-resort fetch below.
-    }
-    const data = await fetchListForLang(lang);
-    applyListData(data, lang);
-    saveCachedList(data, lang);
-    return data.ids;
-  };
-
-  const prefetch = (lang) => {
-    const { prevId, nextId } = navigationLinks.value;
-    [prevId, nextId].forEach((id) => {
-      const key = cacheKey(lang, id);
-      if (id && !articleCache.value[key]) {
-        fetchEmbeddedArticle(id, lang)
-          .then((data) => data || fetchArticleForLang(id, lang))
-          .then((data) => {
-            if (data && !data.translationStatus) articleCache.value[key] = data;
-          })
-          .catch(() => {
-            // Ignore prefetch errors
-          });
-      }
-    });
-  };
-
   // Article ids whose display time has already been reported in
   // this session: one sample per article keeps the GA averages
   // focused on first displays instead of instant cache revisits.
@@ -329,7 +97,7 @@ export function useBlog() {
   // and the article body — measured by loadArticleFromLocation,
   // so a slow display can be attributed to the leg that stalled.
   const reportArticleRender = (id, startedAt, phases = {}, lang = DEFAULT_LANG) => {
-    const reportKey = cacheKey(lang, id);
+    const reportKey = articleCacheKey(lang, id);
     if (!id || reportedRenderIds.has(reportKey)) return;
     reportedRenderIds.add(reportKey);
     nextTick(() => {
@@ -344,30 +112,6 @@ export function useBlog() {
         report();
       }
     });
-  };
-
-  // Consumes the article fetch startArticleFetch began for a
-  // deep-linked visit. Returns the article when it arrived as a
-  // real article, and null when the fetch failed or the API
-  // answered with an error payload (a document outside the blog
-  // folder gets an error payload, not a failed request), so the
-  // caller can fall back to resolving through the article list.
-  const takeStartedArticle = async (id, lang) => {
-    const key = cacheKey(lang, id);
-    if (articleCache.value[key]) {
-      return articleCache.value[key];
-    }
-    const pending = pendingArticleFetches.get(key);
-    if (!pending) {
-      return null;
-    }
-    pendingArticleFetches.delete(key);
-    try {
-      const data = await pending;
-      return data && !data.error ? data : null;
-    } catch {
-      return null;
-    }
   };
 
   const loadArticleFromLocation = async (initial = false) => {
@@ -405,7 +149,7 @@ export function useBlog() {
       // catches up on its own. An id the API refuses (an error
       // payload) or cannot fetch falls back to the list-based
       // resolution below, exactly as before.
-      if (requestedId && (requestedId !== currentId.value || lang !== displayedLang)) {
+      if (requestedId && !isDisplaying(requestedId, lang)) {
         // Match the list-based path below: the previous article
         // clears while the new one is on its way.
         clearCurrentArticle();
@@ -413,7 +157,7 @@ export function useBlog() {
           adoptArticle(lang, requestedId, embedded);
           reportArticleRender(requestedId, startedAt, { fetchMs: 0 }, lang);
           revalidateArticle(requestedId, lang, embedded);
-          listPromise.then(() => prefetch(lang), () => {});
+          listPromise.then(() => prefetchNeighbours(lang), () => {});
           return;
         }
         const early = await takeStartedArticle(requestedId, lang);
@@ -424,7 +168,7 @@ export function useBlog() {
           reportArticleRender(requestedId, startedAt, {
             fetchMs: performance.now() - listStartedAt
           }, lang);
-          listPromise.then(() => prefetch(lang), () => {});
+          listPromise.then(() => prefetchNeighbours(lang), () => {});
           return;
         }
       }
@@ -436,9 +180,7 @@ export function useBlog() {
         // the reader to the wrong post. Fetch the fresh list first.
         try {
           const data = await fetchListForLang(lang);
-          applyListData(data, lang);
-          saveCachedList(data, lang);
-          ids = data.ids;
+          ids = applyAndPersistList(data, lang);
         } catch {
           // Keep the persisted list; the fallback below still applies.
         }
@@ -463,7 +205,7 @@ export function useBlog() {
         return;
       }
 
-      if (articleId === currentId.value && article.value && lang === displayedLang) {
+      if (article.value && isDisplaying(articleId, lang)) {
         return;
       }
       clearCurrentArticle();
@@ -471,7 +213,7 @@ export function useBlog() {
       await getArticle(articleId, lang);
       const fetchMs = performance.now() - fetchStartedAt;
       reportArticleRender(articleId, startedAt, { listMs, fetchMs }, lang);
-      prefetch(lang);
+      prefetchNeighbours(lang);
     } finally {
       loading.value = false;
     }
