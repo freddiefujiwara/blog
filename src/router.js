@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import BlogView from './pages/BlogView.vue'
 import TagView from './pages/TagView.vue'
+import { captureShareTokenFromUrl } from './services/auth'
 import {
   DEFAULT_LANG,
   applyRouteLang,
@@ -9,6 +10,10 @@ import {
 } from './services/i18n'
 
 const BASE = import.meta.env.BASE_URL
+
+// Capture the staging credential before Vue Router snapshots the URL.
+// Removing it after mount lets the initial navigation restore the hash.
+captureShareTokenFromUrl()
 
 // One mechanism carries the language: an optional :lang segment
 // (en|zh) in front of the Japanese routes. Japanese URLs keep their

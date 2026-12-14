@@ -99,3 +99,71 @@ test("a valid site magic link survives an expired owner session", async ({ page 
   await expect(page.locator(".share-admin")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "この記事だけ共有" })).toHaveCount(0);
 });
+
+// A new staging draft may not have a generated article shell. Exercise the
+// actual Pages 404 -> staging index -> restored URL path, not Vite's SPA fallback.
+for (const { lang, prefix, title, body } of [
+  { lang: "ja", prefix: "", title: "テスト用の下書き", body: "これは日本語の本文です。" },
+  { lang: "en", prefix: "en/", title: "Fixture draft in English", body: "This is the English article body." },
+]) {
+  test(`a staging magic link opens the ${lang} article directly without a shell`, async ({ page }) => {
+    const id = "fixture-bilingual-draft";
+    const share = "fixture-site-share";
+    const path = `/blog/staging/${prefix}${id}`;
+    const endpoint = execUrl(GAS.blog.staging);
+    const reads = [];
+    const unexpectedBackends = [];
+    let fallbackServed = false;
+
+    // An explicit English URL must win even with a Japanese browser language.
+    await page.addInitScript(() => {
+      localStorage.setItem("site:lang:v1:staging", "ja");
+    });
+    await page.route(/^https:\/\/(accounts\.google\.com|fonts\.googleapis\.com|fonts\.gstatic\.com|www\.googletagmanager\.com|www\.google-analytics\.com)\//, (route) => route.abort());
+    await page.route((url) => url.pathname === path, async (route) => {
+      if (!route.request().isNavigationRequest()) return route.fulfill({ status: 404 });
+      const fallback = await route.fetch({ url: new URL("/blog/staging/404.html", route.request().url()).href });
+      expect(fallback.status()).toBe(200);
+      fallbackServed = true;
+      await route.fulfill({ response: fallback, status: 404 });
+    });
+    await page.route("https://script.google.com/**", async (route) => {
+      const url = new URL(route.request().url());
+      if (`${url.origin}${url.pathname}` !== endpoint) {
+        unexpectedBackends.push(url.pathname);
+        return route.abort();
+      }
+      const params = url.searchParams;
+      const headers = { "access-control-allow-origin": "*" };
+      if (params.get("o") === "rss") {
+        return route.fulfill({ headers, body: "<rss><channel></channel></rss>" });
+      }
+      if (params.get("share_token") !== share) {
+        return route.fulfill({ headers, json: { error: "unauthorized" } });
+      }
+      const variant = params.get("lang");
+      const variantIsCorrect = variant === (lang === "ja" ? null : lang);
+      if (params.has("id")) {
+        reads.push({ id: params.get("id"), lang: variant, method: route.request().method() });
+        return route.fulfill({ headers, json: variantIsCorrect && params.get("id") === id
+          ? { id, title, markdown: body }
+          : { error: "wrong article or language" } });
+      }
+      return route.fulfill({ headers, json: variantIsCorrect
+        ? { ids: [id], titles: { [id]: title }, tags: {} }
+        : { error: "wrong language" } });
+    });
+
+    await page.goto(`${path}#share=${share}`);
+    const article = page.locator("article.article-content");
+    await expect(article.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
+    await expect(article.getByText(body, { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(`http://127.0.0.1:4173${path}`);
+    await expect(page.locator("html")).toHaveAttribute("lang", lang);
+    await expect(page.getByText("STAGING｜", { exact: true })).toBeVisible();
+    await expect(page.locator(".login-gate")).toHaveCount(0);
+    expect(fallbackServed).toBe(true);
+    expect(unexpectedBackends).toEqual([]);
+    expect(reads).toContainEqual({ id, lang: lang === "ja" ? null : lang, method: "GET" });
+  });
+}
