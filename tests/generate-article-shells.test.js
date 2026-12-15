@@ -14,6 +14,7 @@ fetchArticleItems,
 fetchTranslatedArticle,
 fetchTranslatedTitles,
 generateArticleShells,
+ogpTitleText,
 stripLeadingDate,
 translatedTitlesFromResponse,
 truncateDescription
@@ -49,6 +50,22 @@ expect(stripLeadingDate('2026-11-02AIの話')).toBe('AIの話');
 it('日付で始まらないタイトルはそのまま', () => {
 expect(stripLeadingDate('日付なしの記事')).toBe('日付なしの記事');
 expect(stripLeadingDate('あと2026-11-02の話')).toBe('あと2026-11-02の話');
+});
+});
+
+describe('ogpTitleText', () => {
+it('収まるタイトルは日付だけ外してそのまま', () => {
+expect(ogpTitleText('2026-12-15 e2eミートアップ初回に行ってきました。自然言語でテストを書く、という話'))
+.toBe('e2eミートアップ初回に行ってきました。自然言語でテストを書く、という話');
+});
+it('長い英語タイトルは単語の切れ目で省略する', () => {
+expect(ogpTitleText('I attended the first e2e meetup on December 15, 2026. The topic was writing tests in natural language.'))
+.toBe('I attended the first e2e meetup on December 15, 2026. The topic…');
+});
+it('長い日本語タイトルも省略する', () => {
+const out = ogpTitleText('あ'.repeat(60));
+expect(out.endsWith('…')).toBe(true);
+expect(out.length).toBeLessThan(45);
 });
 });
 
