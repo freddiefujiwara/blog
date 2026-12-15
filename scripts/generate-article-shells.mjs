@@ -107,6 +107,32 @@ s
 // og:title metadata and the article itself keep the full title.
 export const stripLeadingDate = (title) => title.replace(/^\d{4}-\d{2}-\d{2}\s*/, '');
 
+// The OGP renderer (ogp-png-gas) draws at most three lines and silently
+// clips longer text mid-word, with no ellipsis — a long English title
+// came out ending "...The topic wa". Keep the render text inside what
+// fits: roughly 66 Latin characters, or about 39 full-width characters
+// (13 per line). Width is estimated per character (full-width = 1.7)
+// and overlong titles are cut at a word boundary where possible, with
+// an ellipsis marking the cut. Only the image text is affected.
+const OGP_TITLE_MAX_WIDTH = 66;
+const charWidth = (ch) => (/[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60]/.test(ch) ? 1.7 : 1);
+export const ogpTitleText = (title) => {
+const text = stripLeadingDate(title).trim();
+let width = 0;
+for (const ch of text) width += charWidth(ch);
+if (width <= OGP_TITLE_MAX_WIDTH) return text;
+let cut = '';
+width = 0;
+for (const ch of text) {
+if (width + charWidth(ch) > OGP_TITLE_MAX_WIDTH - 1) break;
+cut += ch;
+width += charWidth(ch);
+}
+const lastSpace = cut.lastIndexOf(' ');
+if (lastSpace > cut.length / 2) cut = cut.slice(0, lastSpace);
+return cut.replace(/[\s、。,.]+$/, '') + '…';
+};
+
 export const articleIdFromLink = (link) => link.replace(/\/+$/, '').split('/').pop()?? '';
 
 export const truncateDescription = (text, max = 120) => {
@@ -348,7 +374,7 @@ const previousImages = await readImageManifest(previousOgpDir);
 const savedImages = new Map();
 let reusedImages = 0;
 const writeArticleImage = async (filename, title) => {
-const renderText = stripLeadingDate(title);
+const renderText = ogpTitleText(title);
 const renderKey = sha256(JSON.stringify([OGP_IMAGE_API_URL, rendererVersion, renderText]));
 let png;
 const previous = previousImages[filename];
