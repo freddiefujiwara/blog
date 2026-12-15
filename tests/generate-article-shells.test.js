@@ -717,7 +717,7 @@ await rm(join(first.ogpDir, 'ID_A.png'));
 await writeFile(join(first.ogpDir, 'ID_A.en.png'), Buffer.concat([Buffer.from(PNG, 'base64'), Buffer.from('changed')]));
 const repaired = await build({ previousOgpDir: first.ogpDir});
 expect(repaired.generated).toEqual(['記事', 'Article']);
-const changed = await build({ previousOgpDir: repaired.ogpDir, rendererVersion: 'v2'});
+const changed = await build({ previousOgpDir: repaired.ogpDir, rendererVersion: 'v3'});
 expect(changed.generated).toEqual(['記事', 'Article']);
 });
 });

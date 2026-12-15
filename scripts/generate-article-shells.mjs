@@ -338,7 +338,7 @@ return null;
 };
 
 export const generateArticleShells = async (
-{ distDir, apiUrl, baseUrl, allowEmpty = false, previousOgpDir, rendererVersion = 'v1'},
+{ distDir, apiUrl, baseUrl, allowEmpty = false, previousOgpDir, rendererVersion = 'v2'},
 { fetchImpl = fetch, log = console.log} = {}
 ) => {
 // Staging builds get no per-article shells: the staging site sits
@@ -529,7 +529,7 @@ apiUrl,
 baseUrl,
 allowEmpty,
 previousOgpDir: process.env.BLOG_PREVIOUS_OGP_DIR,
-rendererVersion: process.env.BLOG_OGP_RENDERER_VERSION || 'v1'
+rendererVersion: process.env.BLOG_OGP_RENDERER_VERSION || 'v2'
 }).catch((err) => {
 console.error(err.message);
 process.exit(1);
