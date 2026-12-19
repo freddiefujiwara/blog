@@ -126,6 +126,8 @@ import { trackNavClick } from './analytics';
 import { loadCachedList } from './services/listCache';
 import { registerWebMcpTools } from './webmcp';
 import { blogToolDeps, buildBlogTools } from './webmcpTools';
+import { buildBlogWriteTools } from './webmcpWriteTools';
+import { isStagingBuild } from './staging-banner';
 
 const year = new Date().getFullYear();
 
@@ -339,16 +341,25 @@ onMounted(async () => {
 });
 
 // WebMCP: offer the blog's public reads (search, post, tags, current
-// page) to AI agents in the browser as read-only tools. Browsers
+// page) to AI agents in the browser as read-only tools, plus, on
+// staging, the signed-in owner's one-article share tools. Browsers
 // without WebMCP get nothing; the tools go away when the app unmounts.
 let webMcpController = null;
 onMounted(() => {
-  webMcpController = registerWebMcpTools(buildBlogTools(blogToolDeps({
+  const tools = buildBlogTools(blogToolDeps({
     getCurrentLang: () => contentLang.value,
     getRoute: () => route,
     origin: window.location.origin,
     base: import.meta.env.BASE_URL,
-  })));
+  }));
+  // Owner tools (the one-article share) exist only where the owner can
+  // sign in: staging builds. They answer only while signed in.
+  if (isStagingBuild()) {
+    tools.push(...buildBlogWriteTools({
+      getCurrentPostId: () => (route.name === 'post' && typeof route.params.id === 'string' ? route.params.id : ''),
+    }));
+  }
+  webMcpController = registerWebMcpTools(tools);
 });
 onBeforeUnmount(() => {
   if (webMcpController) webMcpController.abort();
