@@ -23,9 +23,10 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { getSessionToken } from '../services/auth';
 import { articleShareRequest, articleShareUrl, newArticleShareToken } from '../services/articleShare';
+import { ARTICLE_SHARE_CHANGED_EVENT } from '../webmcpWriteTools';
 
 const props = defineProps({ articleId: { type: String, required: true }, articleTitle: { type: String, required: true } });
 const dialog = ref(null);
@@ -75,6 +76,16 @@ const copy = async () => {
   catch { error.value = '自動コピーできませんでした。表示されたURLを選択してコピーしてください。'; }
 };
 const closed = () => { url.value = ''; copied.value = false; available.value = false; };
+// A WebMCP tool stopped this post's share: an open dialog must not keep
+// offering a link that no longer works.
+const onShareChanged = (event) => {
+  if (event.detail?.id !== props.articleId) return;
+  expiresAt.value = event.detail.expires_at || null;
+  url.value = '';
+  copied.value = false;
+};
+onMounted(() => window.addEventListener(ARTICLE_SHARE_CHANGED_EVENT, onShareChanged));
+onBeforeUnmount(() => window.removeEventListener(ARTICLE_SHARE_CHANGED_EVENT, onShareChanged));
 </script>
 
 <style scoped>

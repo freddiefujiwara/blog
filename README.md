@@ -179,7 +179,17 @@ The blog registers read-only [WebMCP](https://developer.chrome.com/docs/ai/webmc
 | `get_current_page` | Which page is open now: home, a post (with its id) or a tag page |
 
 When `lang` is left out, the tools use the language of the open page.
-The code is in `src/webmcp.js` (shared helper) and `src/webmcpTools.js`.
+
+On the staging blog, two more tools act as the signed-in owner (the Google sign-in; a visitor's `#share=` link never counts). They use the same blog-gas actions as the "この記事だけ共有" dialog:
+
+| Tool | Does |
+| --- | --- |
+| `get_article_share_status` | Whether a post (`id`, default: the open post) has a one-article share link, and until when. The link itself is never returned |
+| `stop_article_share` | Stops a post's one-article share link, like "共有を停止". Everyone who has the link loses it, so the tool is marked `destructiveHint` |
+
+They answer only while the page is signed in. Right before each request, and again before answering, a tool checks that the session is still the one saved on this device. After a sign-out or a new sign-in, or when the backend says the session has expired, the tool writes nothing to the screen and returns `{ "error": "..." }`. Production builds do not register them. Making a new share link is left to the screen, because the only result would be the link itself, which the tools never return.
+
+The code is in `src/webmcp.js` (shared helper), `src/webmcpTools.js` and `src/webmcpWriteTools.js`.
 WebMCP is a Chrome origin trial. It works when the WebMCP flag is on in Chrome or after an origin-trial token is added. Other browsers ignore it.
 
 ## Source Code (src folder)
@@ -207,7 +217,7 @@ Here is a simple explanation of the files inside the `src` folder:
 - `articleNavigation.js`: A helper to decide which post is "next" or "previous".
 - `constants.js`: Stores fixed values, like the API address.
 - `main.js`: The starting point that starts the Vue app.
-- `webmcp.js` and `webmcpTools.js`: The WebMCP tools for AI agents (see above).
+- `webmcp.js`, `webmcpTools.js` and `webmcpWriteTools.js`: The WebMCP tools for AI agents (see above).
 - `style.css`: Defines how the website looks (colors, fonts, etc.).
 
 ## Scripts
