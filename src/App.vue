@@ -113,7 +113,7 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted, nextTick, watch } from 'vue';
+import { computed, ref, onMounted, onBeforeUnmount, nextTick, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import TitleSearch from './components/TitleSearch.vue';
 import LanguageSwitcher from './components/LanguageSwitcher.vue';
@@ -124,6 +124,8 @@ import { AuthRequiredError, canIssueShareLink, exchangeSession, issueShareLink, 
 import { buildTagIndex, extractTagsMap, mergeTagsMaps } from './services/tags';
 import { trackNavClick } from './analytics';
 import { loadCachedList } from './services/listCache';
+import { registerWebMcpTools } from './webmcp';
+import { blogToolDeps, buildBlogTools } from './webmcpTools';
 
 const year = new Date().getFullYear();
 
@@ -334,6 +336,22 @@ const loadTitles = async () => {
 onMounted(async () => {
   shareAdminVisible.value = canIssueShareLink();
   loadTitles();
+});
+
+// WebMCP: offer the blog's public reads (search, post, tags, current
+// page) to AI agents in the browser as read-only tools. Browsers
+// without WebMCP get nothing; the tools go away when the app unmounts.
+let webMcpController = null;
+onMounted(() => {
+  webMcpController = registerWebMcpTools(buildBlogTools(blogToolDeps({
+    getCurrentLang: () => contentLang.value,
+    getRoute: () => route,
+    origin: window.location.origin,
+    base: import.meta.env.BASE_URL,
+  })));
+});
+onBeforeUnmount(() => {
+  if (webMcpController) webMcpController.abort();
 });
 
 // A language switch changes the URL prefix; the search, tag index

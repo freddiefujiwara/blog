@@ -167,6 +167,21 @@ You only need to allow GitHub Pages to show that branch.
 - **Deploy**: To put a web page on the internet.
 - **URL**: A web address.
 
+## WebMCP tools
+
+The blog registers read-only [WebMCP](https://developer.chrome.com/docs/ai/webmcp) tools, so an AI agent in the browser can search and read posts without clicking through the pages. The tools use the same public data the pages use (the titles list, the article shells, and the blog-gas API). They write nothing.
+
+| Tool | Returns |
+| --- | --- |
+| `search_posts` | Posts (id, title, tags, URL), newest first. Filters: `query` (words in the title), `tag`, `lang` (`ja`, `en`, `zh`), `limit` (default 20, max 100) |
+| `get_post` | One post by `id`: title, tags, URL and its Markdown (cut at `max_chars`, default 8,000) |
+| `list_tags` | Every tag with its number of posts and its tag page URL |
+| `get_current_page` | Which page is open now: home, a post (with its id) or a tag page |
+
+When `lang` is left out, the tools use the language of the open page.
+The code is in `src/webmcp.js` (shared helper) and `src/webmcpTools.js`.
+WebMCP is a Chrome origin trial. It works when the WebMCP flag is on in Chrome or after an origin-trial token is added. Other browsers ignore it.
+
 ## Source Code (src folder)
 
 Here is a simple explanation of the files inside the `src` folder:
@@ -192,6 +207,7 @@ Here is a simple explanation of the files inside the `src` folder:
 - `articleNavigation.js`: A helper to decide which post is "next" or "previous".
 - `constants.js`: Stores fixed values, like the API address.
 - `main.js`: The starting point that starts the Vue app.
+- `webmcp.js` and `webmcpTools.js`: The WebMCP tools for AI agents (see above).
 - `style.css`: Defines how the website looks (colors, fonts, etc.).
 
 ## Scripts
