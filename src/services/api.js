@@ -40,7 +40,6 @@ const fetchOnce = async (url) => {
 // retrying it cannot help. The final attempt's outcome is what
 // the caller sees (a response to check, or the error thrown).
 const fetchWithRetries = async (authedUrl) => {
-  let lastError = null;
   for (let attempt = 0; attempt < API_MAX_ATTEMPTS; attempt += 1) {
     try {
       const response = await fetchOnce(authedUrl);
@@ -50,16 +49,13 @@ const fetchWithRetries = async (authedUrl) => {
       if (!retryable || attempt === API_MAX_ATTEMPTS - 1) {
         return response;
       }
-      lastError = new Error(`HTTP ${response.status}`);
     } catch (error) {
-      lastError = error;
       if (attempt === API_MAX_ATTEMPTS - 1) {
         throw error;
       }
     }
-    await sleep(RETRY_DELAYS_MS[attempt] ?? RETRY_DELAYS_MS[RETRY_DELAYS_MS.length - 1]);
+    await sleep(RETRY_DELAYS_MS[attempt]);
   }
-  throw lastError;
 };
 
 // Attach credentials only to requests to the staging blog endpoint.

@@ -77,7 +77,8 @@ const toc = computed(() => extractTocFromHtml(articleHtml.value));
 // Share links point at the article's URL in the language it is
 // being read in, and in-page links stay inside that language.
 const langPrefix = computed(() => (routeLang.value ? `/${routeLang.value}` : ''));
-const articleUrl = computed(() => (currentId.value ? buildArticleUrl(currentId.value, contentLang.value) : ''));
+// Only read while an article is displayed, so currentId is set.
+const articleUrl = computed(() => buildArticleUrl(currentId.value, contentLang.value));
 const { rssXml, fetchRSS } = useRSS();
 
 // Derived from the copied flag so the label also follows a UI

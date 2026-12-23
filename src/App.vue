@@ -220,10 +220,9 @@ const showLogin = ref(false);
 const signInButton = ref(null);
 const signInError = ref('');
 
+// Only called from the showLogin watcher after nextTick, when the
+// gate (and its button container) is rendered.
 const startSignIn = async () => {
-  if (!showLogin.value || !signInButton.value) {
-    return;
-  }
   try {
     await renderGoogleSignInButton(signInButton.value, async (credential) => {
       try {
@@ -280,9 +279,9 @@ const issueShare = async () => {
   }
 };
 
+// The copy button only renders once a share URL exists.
 const copyShareUrl = async () => {
   const url = shareUrl.value;
-  if (!url) return;
   let copied = false;
   try {
     await navigator.clipboard.writeText(url);

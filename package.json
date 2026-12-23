@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build && cp 404.html dist/",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "vitest run --coverage",
     "build:staging": "vite build --mode staging --base /blog/staging/ --outDir dist-staging && cp 404.html dist-staging/",
     "test:staging": "playwright test e2e/staging.check.js"
   },
@@ -20,6 +20,7 @@
   "devDependencies": {
     "@playwright/test": "^1.65.0",
     "@vitejs/plugin-vue": "^6.0.10",
+    "@vitest/coverage-v8": "^5.1.2",
     "@vue/test-utils": "^2.5.1",
     "fast-check": "^4.10.3",
     "jsdom": "^31.0.0",
