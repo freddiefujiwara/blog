@@ -28,10 +28,8 @@ const isTitlesMap = (value) =>
 // Keeps only the id -> array entries of a tags map, so a malformed
 // payload cannot poison the persisted list. Tag strings themselves are
 // normalized when the UI reads them (services/tags).
+// Callers pass only values isTitlesMap accepted.
 const sanitizeTagsMap = (value) => {
-  if (!isTitlesMap(value)) {
-    return {};
-  }
   const map = {};
   Object.entries(value).forEach(([id, tags]) => {
     if (Array.isArray(tags)) {

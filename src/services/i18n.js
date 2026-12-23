@@ -346,7 +346,7 @@ const persistLang = (lang) => {
 
 const applyHtmlLang = (lang) => {
   if (typeof document !== 'undefined') {
-    document.documentElement.lang = HTML_LANG[lang] ?? lang;
+    document.documentElement.lang = HTML_LANG[lang];
   }
 };
 

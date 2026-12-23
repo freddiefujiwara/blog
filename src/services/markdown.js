@@ -171,7 +171,7 @@ export const delimitBareUrls = (markdown) => String(markdown ?? '')
 
 // Strips markup from a rendered inline fragment and unescapes the
 // entities marked emits, yielding the plain text a reader sees.
-const toPlainText = (html) => String(html ?? '')
+const toPlainText = (html) => String(html)
   .replace(/<[^>]*>/g, '')
   .replace(/&amp;/g, '&')
   .replace(/&lt;/g, '<')

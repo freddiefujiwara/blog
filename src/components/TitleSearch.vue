@@ -53,10 +53,9 @@ const props = defineProps({
 const query = ref('');
 
 const matches = computed(() => {
+  // Only read while the query is non-blank (the results list is
+  // hidden otherwise), so the needle is never empty here.
   const needle = query.value.trim().toLowerCase();
-  if (!needle) {
-    return [];
-  }
   return props.articles
     .filter((entry) => entry.title.toLowerCase().includes(needle))
     .slice(0, MAX_RESULTS);

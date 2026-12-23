@@ -236,7 +236,7 @@ const createPlayer = (container, tracks) => {
   // --- DOM ------------------------------------------------------------
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
-    if (className) node.className = className;
+    node.className = className;
     if (text != null) node.textContent = text;
     return node;
   };
@@ -498,7 +498,7 @@ const createPlayer = (container, tracks) => {
   audio.addEventListener('play', syncPlayButton);
   audio.addEventListener('playing', () => {
     if (state.pressStartedAt == null) return;
-    trackMusicLatency(performance.now() - state.pressStartedAt, state.pressMethod || 'button');
+    trackMusicLatency(performance.now() - state.pressStartedAt, state.pressMethod);
     state.pressStartedAt = null;
   });
   audio.addEventListener('pause', syncPlayButton);
