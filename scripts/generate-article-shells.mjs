@@ -4,8 +4,8 @@
 // see the site-wide OGP in index.html. For every article in the blog's
 // article list this script writes <distDir>/<article-id>.html — a copy of
 // the built index.html whose OGP meta (title / description / url / image)
-// describes that article — plus a per-article OGP image rendered
-// locally by scripts/render-ogp.mjs. GitHub Pages serves <id>.html at the extensionless
+// describes that article — plus a per-article OGP image rendered by
+// ogp-png-gas. GitHub Pages serves <id>.html at the extensionless
 // /blog/<id> URL, so no URL changes. The app itself boots from the shell
 // exactly as before and the article body stays fully dynamic.
 //
@@ -46,7 +46,8 @@ import { createHash} from 'node:crypto';
 import { mkdir, readFile, writeFile} from 'node:fs/promises';
 import { basename, join} from 'node:path';
 import { pathToFileURL} from 'node:url';
-import { OGP_RENDERER_ID, renderOgpImage} from './render-ogp.mjs';
+export const OGP_IMAGE_API_URL =
+'https://script.google.com/macros/s/AKfycbzbMAKxkzHlwN8SY7ygJA34xYESMNNdkGNt8vv1XMcZSksgHsUwOxCCdP-wgg6fv7M/exec';
 
 const IMAGE_CONCURRENCY = 4;
 const IMAGE_MANIFEST = 'render-manifest.json';
@@ -105,8 +106,9 @@ s
 // og:title metadata and the article itself keep the full title.
 export const stripLeadingDate = (title) => title.replace(/^\d{4}-\d{2}-\d{2}\s*/, '');
 
-// The OGP renderer draws at most three lines, so longer text would
-// overflow the card — a long English title once came out ending
+// The OGP renderer (ogp-png-gas) draws at most three lines and silently
+// clips longer text mid-word, with no ellipsis — a long English title
+// came out ending
 // "...The topic wa". Keep the render text inside what
 // fits: roughly 66 Latin characters, or about 39 full-width characters
 // (13 per line). Width is estimated per character (full-width = 1.7)
@@ -204,6 +206,24 @@ if (!html.includes('</head>')) throw new Error('template is missing </head>');
 html = html.replace('</head>', `${headLinks.join('\n')}\n</head>`);
 }
 return html;
+};
+
+// Ask ogp-png-gas for the export URL only (format=url), then fetch
+// the PNG here. The GAS app therefore spends no UrlFetch quota on
+// rendering; the default base64 response stays for other callers.
+export const fetchOgpImage = async (title, fetchImpl = fetch) => {
+const url = `${OGP_IMAGE_API_URL}?t=${encodeURIComponent(title)}&format=url`;
+const res = await fetchImpl(url);
+if (!res.ok) throw new Error(`OGP image fetch failed: HTTP ${res.status}`);
+const data = await res.json();
+if (!data.url) throw new Error('OGP image response has no url field');
+const exportUrl = new URL(data.url);
+if (exportUrl.protocol !== 'https:' || exportUrl.hostname !== 'docs.google.com') {
+throw new Error('OGP image response url is not a Google Slides export URL');
+}
+const imageRes = await fetchImpl(exportUrl.href);
+if (!imageRes.ok) throw new Error(`OGP image export fetch failed: HTTP ${imageRes.status}`);
+return Buffer.from(await imageRes.arrayBuffer());
 };
 
 // Runs worker over items with a small concurrency cap.
@@ -328,7 +348,7 @@ return null;
 
 export const generateArticleShells = async (
 { distDir, apiUrl, baseUrl, allowEmpty = false, previousOgpDir, rendererVersion = 'v1'},
-{ fetchImpl = fetch, log = console.log, renderOgpImageImpl = renderOgpImage} = {}
+{ fetchImpl = fetch, log = console.log} = {}
 ) => {
 // Staging builds get no per-article shells: the staging site sits
 // behind Google sign-in, and a shell is a static file whose title
@@ -364,7 +384,7 @@ const savedImages = new Map();
 let reusedImages = 0;
 const writeArticleImage = async (filename, title) => {
 const renderText = ogpTitleText(title);
-const renderKey = sha256(JSON.stringify([OGP_RENDERER_ID, rendererVersion, renderText]));
+const renderKey = sha256(JSON.stringify([`${OGP_IMAGE_API_URL}?format=url`, rendererVersion, renderText]));
 let png;
 const previous = previousImages[filename];
 if (previousOgpDir && basename(filename) === filename && previous?.renderKey === renderKey) {
@@ -376,7 +396,7 @@ if (isPng(bytes) && sha256(bytes) === previous.pngHash) png = bytes;
 }
 }
 const reused = Boolean(png);
-if (!png) png = await renderOgpImageImpl(renderText);
+if (!png) png = await fetchOgpImage(renderText, fetchImpl);
 await writeFile(join(ogpDir, filename), png);
 if (reused) reusedImages++;
 if (previousOgpDir && isPng(png)) {

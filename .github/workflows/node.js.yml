@@ -70,7 +70,10 @@ jobs:
       - name: Build
         run: npm run build
       - name: Generate OGP image
-        run: node scripts/render-ogp.mjs ブログ ./dist/ogp.png
+        run: |
+          response="$(curl -fsSL --get --data-urlencode 'title=ブログ' --data-urlencode 'format=url' 'https://script.google.com/macros/s/AKfycbzbMAKxkzHlwN8SY7ygJA34xYESMNNdkGNt8vv1XMcZSksgHsUwOxCCdP-wgg6fv7M/exec')"
+          url="$(printf '%s' "$response" | jq -er '.url')"
+          curl -fsSL "$url" -o ./dist/ogp.png
         
       - name: Restore production image cache
         uses: actions/cache/restore@v5
