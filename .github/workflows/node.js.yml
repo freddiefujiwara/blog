@@ -71,7 +71,7 @@ jobs:
         run: npm run build
       - name: Generate OGP image
         run: |
-          response="$(curl -fsSL --get --data-urlencode 'title=ブログ' --data-urlencode 'format=url' 'https://script.google.com/macros/s/AKfycbzbMAKxkzHlwN8SY7ygJA34xYESMNNdkGNt8vv1XMcZSksgHsUwOxCCdP-wgg6fv7M/exec')"
+          response="$(curl -fsSL --get --data-urlencode 't=ブログ' --data-urlencode 'format=url' 'https://script.google.com/macros/s/AKfycbzbMAKxkzHlwN8SY7ygJA34xYESMNNdkGNt8vv1XMcZSksgHsUwOxCCdP-wgg6fv7M/exec')"
           url="$(printf '%s' "$response" | jq -er '.url')"
           curl -fsSL "$url" -o ./dist/ogp.png
         
