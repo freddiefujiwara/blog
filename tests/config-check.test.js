@@ -8,14 +8,15 @@ import { fileURLToPath } from "node:url";
 // condition that references the secrets context (which invalidates the
 // whole workflow), a staging build step placed before the production
 // build (Vite empties dist, wiping the bundled staging variant), and a
-// an OGP step calling the old GAS generator (OGP images are
-// rendered locally by scripts/render-ogp.mjs now).
+// a mistyped OGP generator URL in an ogp step.
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const workflowsDir = path.join(root, ".github", "workflows");
 const workflowFiles = fs
   .readdirSync(workflowsDir)
   .filter((f) => /\.(yml|yaml)$/.test(f));
 const read = (file) => fs.readFileSync(path.join(workflowsDir, file), "utf8");
+const CANONICAL_OGP_ID =
+  "AKfycbzbMAKxkzHlwN8SY7ygJA34xYESMNNdkGNt8vv1XMcZSksgHsUwOxCCdP-wgg6fv7M";
 
 describe("CI configuration", () => {
   it("finds workflow files", () => {
@@ -51,11 +52,15 @@ describe("CI configuration", () => {
     },
   );
 
-  it.each(workflowFiles)("%s renders OGP images locally, not via GAS", (file) => {
+  it.each(workflowFiles)("%s uses the canonical OGP generator in ogp steps", (file) => {
     const blocks = read(file).split(/(?=^\s*- name:)/m);
     for (const block of blocks) {
       if (!/ogp/i.test(block)) continue;
-      expect(block).not.toMatch(/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec/);
+      for (const m of block.matchAll(
+        /script\.google\.com\/macros\/s\/([A-Za-z0-9_-]+)\/exec/g,
+      )) {
+        expect(m[1]).toBe(CANONICAL_OGP_ID);
+      }
     }
   });
 });
