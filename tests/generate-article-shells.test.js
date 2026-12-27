@@ -20,6 +20,14 @@ translatedTitlesFromResponse,
 truncateDescription
 } from '../scripts/generate-article-shells.mjs';
 
+// OGP rendering itself is covered by tests/render-ogp.test.js; here a
+// 1x1 PNG stands in so shell generation stays fast and offline.
+const FAKE_PNG = Buffer.from(
+'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6wAAAABJRU5ErkJggg==',
+'base64'
+);
+const fakeRenderOgpImage = async () => FAKE_PNG;
+
 const TEMPLATE = `<!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -354,7 +362,7 @@ it('ステージングでは記事別シェルを作らず、APIも呼ばない'
 const fetchImpl = vi.fn();
 const result = await generateArticleShells(
 { distDir: 'unused', apiUrl: API, baseUrl: 'https://freddiefujiwara.com/blog/staging/'},
-{ fetchImpl, log: () => {}}
+{ fetchImpl, log: () => {}, renderOgpImageImpl: fakeRenderOgpImage}
 );
 expect(result).toEqual({ count: 0, fallbacks: 0});
 expect(fetchImpl).not.toHaveBeenCalled();
@@ -395,7 +403,7 @@ return imageImpl();
 it('記事一覧の全記事分のシェルと画像を書き出す', async () => {
 const result = await generateArticleShells(
 { distDir: dir, apiUrl: API, baseUrl: 'https://freddiefujiwara.com/blog/'},
-{ fetchImpl: apiFetch(okImage), log: () => {}}
+{ fetchImpl: apiFetch(okImage), log: () => {}, renderOgpImageImpl: fakeRenderOgpImage}
 );
 expect(result).toEqual({ count: 3, fallbacks: 0});
 const files = await readdir(dir);
@@ -411,10 +419,16 @@ expect(shell).toContain('og:description" content="見出しA 本文Aです。"')
 });
 
 it('画像生成が失敗した記事は共通画像にフォールバックする', async () => {
-const fetchImpl = apiFetch(() => Promise.resolve({ ok: false, status: 500}));
+const fetchImpl = apiFetch(okImage);
 const result = await generateArticleShells(
 { distDir: dir, apiUrl: API, baseUrl: 'https://freddiefujiwara.com/blog/'},
-{ fetchImpl, log: () => {}}
+{
+fetchImpl,
+log: () => {},
+renderOgpImageImpl: async () => {
+throw new Error('render failed');
+}
+}
 );
 expect(result.count).toBe(3);
 expect(result.fallbacks).toBe(3);
@@ -429,12 +443,12 @@ Promise.resolve(jsonResponse({ ids: [], article_cache: []}))
 await expect(
 generateArticleShells(
 { distDir: dir, apiUrl: API, baseUrl: 'https://x/'},
-{ fetchImpl, log: () => {}}
+{ fetchImpl, log: () => {}, renderOgpImageImpl: fakeRenderOgpImage}
 )
 ).rejects.toThrow(/Article list has no items/);
 const result = await generateArticleShells(
 { distDir: dir, apiUrl: API, baseUrl: 'https://x/', allowEmpty: true},
-{ fetchImpl, log: () => {}}
+{ fetchImpl, log: () => {}, renderOgpImageImpl: fakeRenderOgpImage}
 );
 expect(result.count).toBe(0);
 });
@@ -512,7 +526,7 @@ return okImage();
 it('英語・中国語のシェルとOGP画像も書き出す', async () => {
 const result = await generateArticleShells(
 { distDir: dir, apiUrl: API, baseUrl: BASE},
-{ fetchImpl: i18nFetch(), log: () => {}}
+{ fetchImpl: i18nFetch(), log: () => {}, renderOgpImageImpl: fakeRenderOgpImage}
 );
 expect(result).toEqual({ count: 2, fallbacks: 0});
 expect((await readdir(join(dir, 'en'))).sort()).toEqual(['ID_A.html', 'ID_B.html']);
@@ -549,7 +563,7 @@ expect(zh).toContain(`<link rel="canonical" href="${BASE}zh/ID_A" />`);
 it('全シェルに実在する言語だけの hreflang を相互に付ける', async () => {
 await generateArticleShells(
 { distDir: dir, apiUrl: API, baseUrl: BASE},
-{ fetchImpl: i18nFetch(), log: () => {}}
+{ fetchImpl: i18nFetch(), log: () => {}, renderOgpImageImpl: fakeRenderOgpImage}
 );
 for (const path of ['ID_A.html', join('en', 'ID_A.html'), join('zh', 'ID_A.html')]) {
 const shell = await readFile(join(dir, path), 'utf8');
@@ -584,7 +598,7 @@ markdown: 'word '.repeat(60)
 });
 await generateArticleShells(
 { distDir: dir, apiUrl: API, baseUrl: BASE},
-{ fetchImpl, log: () => {}}
+{ fetchImpl, log: () => {}, renderOgpImageImpl: fakeRenderOgpImage}
 );
 const en = await readFile(join(dir, 'en', 'ID_A.html'), 'utf8');
 const m = en.match(/<meta property="og:description" content="([^"]*)" \/>/);
@@ -598,7 +612,7 @@ const fetchImpl = i18nFetch({
 });
 const result = await generateArticleShells(
 { distDir: dir, apiUrl: API, baseUrl: BASE},
-{ fetchImpl, log: () => {}}
+{ fetchImpl, log: () => {}, renderOgpImageImpl: fakeRenderOgpImage}
 );
 expect(result.count).toBe(2);
 await expect(readdir(join(dir, 'en'))).rejects.toThrow();
@@ -628,7 +642,7 @@ return okImage();
 });
 const result = await generateArticleShells(
 { distDir: dir, apiUrl: API, baseUrl: BASE},
-{ fetchImpl, log: () => {}}
+{ fetchImpl, log: () => {}, renderOgpImageImpl: fakeRenderOgpImage}
 );
 expect(result.count).toBe(2);
 const files = await readdir(dir);
@@ -653,7 +667,7 @@ markdown: '本文Bです。' // 日本語のまま＝未翻訳として弾く
 });
 await generateArticleShells(
 { distDir: dir, apiUrl: API, baseUrl: BASE},
-{ fetchImpl, log: () => {}}
+{ fetchImpl, log: () => {}, renderOgpImageImpl: fakeRenderOgpImage}
 );
 expect((await readdir(join(dir, 'en'))).sort()).toEqual(['ID_A.html']);
 expect((await readdir(join(dir, 'zh'))).sort()).toEqual(['ID_A.html']);
@@ -689,12 +703,15 @@ return jsonResponse({ ids: ['ID_A'], article_cache: [{ id: 'ID_A', title: jaTitl
 if (url === `${API}?o=titles&lang=en`) return jsonResponse({ titles: { ID_A: enTitle}});
 if (url === `${API}?id=ID_A&lang=en`) return jsonResponse({ title: enTitle, markdown: 'English body'});
 if (url.startsWith(API)) return jsonResponse({}, false, 404);
-generated.push(new URL(url).searchParams.get('t'));
-return jsonResponse({ png: PNG});
+return jsonResponse({}, false, 404);
+};
+const renderOgpImageImpl = async (title) => {
+generated.push(title);
+return Buffer.from(PNG, 'base64');
 };
 await generateArticleShells(
 { distDir: dir, apiUrl: API, baseUrl: BASE, previousOgpDir: previousOgpDir?? join(dir, 'no-previous-output'), rendererVersion},
-{ fetchImpl, log: () => {}}
+{ fetchImpl, log: () => {}, renderOgpImageImpl}
 );
 return { dir, ogpDir: join(dir, 'ogp'), generated};
 };
